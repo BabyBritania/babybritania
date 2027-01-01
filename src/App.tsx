@@ -41,7 +41,7 @@ interface CopyFeedback {
 }
 
 function resolveLocalized(
-  value: string | LocalizedText | undefined,
+  value: string | LocalizedText | null | undefined,
   lang: Lang,
 ): string {
   if (!value) return ''
@@ -49,7 +49,7 @@ function resolveLocalized(
   return value[lang] || value.en
 }
 
-function assetUrl(src: string | undefined): string {
+function assetUrl(src: string | null | undefined): string {
   if (!src) return ''
   if (/^(https?:)?\/\//i.test(src) || src.startsWith('data:')) return src
   const base = import.meta.env.BASE_URL || '/'
