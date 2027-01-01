@@ -1,6 +1,6 @@
 # BabyBritania
 
-Portfolio & gear list — https://itzbeddy.github.io/babybritania/
+Portfolio & gear list — https://babybritania.github.io/babybritania/
 
 ```bash
 npm install
