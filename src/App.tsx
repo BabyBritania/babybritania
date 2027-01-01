@@ -1,16 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { useForm, ValidationError } from '@formspree/react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import {
-  ArrowUpRight,
   Check,
   ChevronLeft,
   ChevronRight,
   Copy,
-  Film,
+  ExternalLink,
+  Languages,
   Mail,
   Moon,
-  Play,
   Send,
+  Sparkles,
   Sun,
   X,
 } from 'lucide-react'
@@ -20,1150 +19,831 @@ import {
   MEDIA_KIT_FORMATS,
   SITE_CONFIG,
   TIKTOK_CLIPS,
+  type GalleryPhoto,
   type GearItem,
   type LocalizedText,
 } from './data/site'
-import { TRANSLATIONS, type Lang } from './data/i18n'
 
-type GearTab = 'pc' | 'peripherals'
-type ThemeMode = 'dark' | 'light'
+type Lang = 'en' | 'fr'
+type Theme = 'dark' | 'light'
 
-interface LightboxSlide {
-  id: string
+interface LightboxState {
   src: string
   alt: string
-  caption: string | LocalizedText
+  caption?: string
+  index?: number
 }
 
-function resolveText(value: string | LocalizedText | undefined, lang: Lang): string {
+function resolveLocalized(
+  value: string | LocalizedText | undefined,
+  lang: Lang,
+): string {
   if (!value) return ''
-  return typeof value === 'string' ? value : value[lang]
+  if (typeof value === 'string') return value
+  return value[lang] || value.en
 }
 
-function formatFollowers(
-  count: number | null,
-  fallback: string,
-  suffix: string
-): string {
-  if (count === null) return fallback
-  if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(1)}M ${suffix}`
-  if (count >= 1_000) return `${(count / 1_000).toFixed(1)}K ${suffix}`
-  return `${count} ${suffix}`
-}
+function GearPreview({
+  item,
+  broken,
+  theme,
+  onError,
+}: {
+  item: GearItem
+  broken: boolean
+  theme: Theme
+  onError: () => void
+}) {
+  if (item.image && !broken) {
+    return (
+      <img
+        src={item.image}
+        alt={item.name}
+        loading="lazy"
+        onError={onError}
+        className={`h-14 w-14 shrink-0 rounded-lg border bg-white object-contain p-1 ${
+          theme === 'dark' ? 'border-zinc-800/80' : 'border-zinc-200'
+        }`}
+      />
+    )
+  }
 
-function badgeStyles(
-  badge: NonNullable<GearItem['badge']>,
-  isLight: boolean
-): string {
-  if (badge === 'Sponsor') {
-    return isLight
-      ? 'border-amber-700/25 bg-amber-50 text-amber-800'
-      : 'border-amber-500/35 bg-amber-500/10 text-amber-300'
-  }
-  if (badge === 'Affiliate') {
-    return isLight
-      ? 'border-teal-700/25 bg-teal-50 text-teal-800'
-      : 'border-teal-500/35 bg-teal-500/10 text-teal-300'
-  }
-  return isLight
-    ? 'border-emerald-700/25 bg-emerald-50 text-emerald-800'
-    : 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300'
+  return (
+    <div
+      aria-hidden="true"
+      className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border font-mono text-[10px] uppercase tracking-wider ${
+        theme === 'dark'
+          ? 'border-zinc-800/80 bg-zinc-950/70 text-zinc-500'
+          : 'border-zinc-200 bg-zinc-100 text-zinc-500'
+      }`}
+    >
+      {item.slot.slice(0, 3)}
+    </div>
+  )
 }
 
 export function App() {
-  const [lang, setLang] = useState<Lang>('en')
-  const [theme, setTheme] = useState<ThemeMode>(() => {
-    if (typeof window === 'undefined') return 'dark'
-    const saved = window.localStorage.getItem('bb_theme')
-    return saved === 'light' ? 'light' : 'dark'
+  const [lang, setLang] = useState<Lang>(() => {
+    try {
+      const saved = window.localStorage.getItem('bb_lang')
+      return saved === 'fr' || saved === 'en' ? saved : 'en'
+    } catch {
+      return 'en'
+    }
   })
-  const isLight = theme === 'light'
-  const t = TRANSLATIONS[lang]
 
-  const [activeTab, setActiveTab] = useState<GearTab>('pc')
+  const [theme, setTheme] = useState<Theme>(() => {
+    try {
+      const saved = window.localStorage.getItem('bb_theme')
+      return saved === 'light' || saved === 'dark' ? saved : 'dark'
+    } catch {
+      return 'dark'
+    }
+  })
+
+  const [gearFilter, setGearFilter] = useState<'pc' | 'peripherals'>('pc')
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [copiedAll, setCopiedAll] = useState(false)
-  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null)
-  const [brokenPhotos, setBrokenPhotos] = useState<Record<string, boolean>>({})
-  const [brokenClips, setBrokenClips] = useState<Record<string, boolean>>({})
+  const [lightbox, setLightbox] = useState<LightboxState | null>(null)
+  const [brokenGearImages, setBrokenGearImages] = useState<Record<string, boolean>>({})
+  const [heroBroken, setHeroBroken] = useState(false)
+  const [brokenGallery, setBrokenGallery] = useState<Record<string, boolean>>({})
 
-  const lightboxSlides = useMemo<LightboxSlide[]>(() => {
-    const slides: LightboxSlide[] = []
-    if (SITE_CONFIG.heroImage.src) {
-      slides.push({
-        id: 'hero',
-        src: SITE_CONFIG.heroImage.src,
-        alt: SITE_CONFIG.heroImage.alt,
-        caption: SITE_CONFIG.heroImage.caption ?? SITE_CONFIG.heroImage.alt,
-      })
-    }
-    for (const photo of GALLERY_PHOTOS) {
-      slides.push({
-        id: photo.id,
-        src: photo.src,
-        alt: photo.alt,
-        caption: photo.caption,
-      })
-    }
-    return slides
-  }, [])
+  // Contact / sponsor form state
+  const [name, setName] = useState('')
+  const [email, setEmail] = useState('')
+  const [brief, setBrief] = useState('')
+  const [status, setStatus] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle')
 
-  const activeSlide =
-    lightboxIndex !== null ? lightboxSlides[lightboxIndex] ?? null : null
+  const isDark = theme === 'dark'
 
-  const [formState, setFormState] = useState({
-    name: '',
-    email: '',
-    company: '',
-    message: '',
-    website: '', // honeypot anti-spam
-  })
-  const [emailError, setEmailError] = useState('')
-  const [botError, setBotError] = useState('')
-  const [honeypotTriggered, setHoneypotTriggered] = useState(false)
-  const mountedAtRef = useRef<number>(0)
+  const copy = useMemo(
+    () =>
+      lang === 'fr'
+        ? {
+            navSetup: 'Setup',
+            navGear: 'Matériel',
+            navClips: 'Clips',
+            navKit: 'Media Kit',
+            navContact: 'Contact',
+            heroBadge: 'Créateur Setup & PC',
+            heroCtaPrimary: 'Voir le matériel',
+            heroCtaSecondary: 'TikTok',
+            galleryTitle: 'Angles du setup',
+            gearTitle: 'Mon matériel',
+            gearSubtitle: 'Acheté par mes soins — aucun sponsor dans cette liste.',
+            filterPc: 'PC',
+            filterPeripherals: 'Périphériques',
+            copyAll: 'Copier la liste',
+            copied: 'Copié',
+            copySpec: 'Copier',
+            openLink: 'Lien',
+            clipsTitle: 'Clips TikTok',
+            clipsSubtitle: 'Derniers formats courts publiés.',
+            kitTitle: 'Media Kit & formats',
+            kitSubtitle: 'Collaborations et intégrations adaptées au format vertical.',
+            contactTitle: 'Contact & collabs',
+            contactSubtitle: 'Une marque, un test ou une question sur le setup.',
+            labelName: 'Nom / Marque',
+            labelEmail: 'Email',
+            labelBrief: 'Message',
+            submit: 'Envoyer',
+            sending: 'Envoi...',
+            sent: 'Message envoyé. Merci !',
+            error: 'Erreur d’envoi. Tu peux écrire directement par mail.',
+            dailyBadge: 'Quotidien',
+            themeToLight: 'Mode clair',
+            themeToDark: 'Mode sombre',
+          }
+        : {
+            navSetup: 'Setup',
+            navGear: 'Gear',
+            navClips: 'Clips',
+            navKit: 'Media Kit',
+            navContact: 'Contact',
+            heroBadge: 'Setup & PC Creator',
+            heroCtaPrimary: 'Browse gear',
+            heroCtaSecondary: 'TikTok',
+            galleryTitle: 'Setup angles',
+            gearTitle: 'My gear',
+            gearSubtitle: 'Self-funded daily setup — no paid sponsors in this list.',
+            filterPc: 'PC',
+            filterPeripherals: 'Peripherals',
+            copyAll: 'Copy list',
+            copied: 'Copied',
+            copySpec: 'Copy',
+            openLink: 'Link',
+            clipsTitle: 'TikTok clips',
+            clipsSubtitle: 'Recent vertical edits.',
+            kitTitle: 'Media kit & formats',
+            kitSubtitle: 'Clean integrations built for short-form video.',
+            contactTitle: 'Contact & collabs',
+            contactSubtitle: 'Brand inquiries, reviews, or setup questions.',
+            labelName: 'Name / Brand',
+            labelEmail: 'Email',
+            labelBrief: 'Brief',
+            submit: 'Send',
+            sending: 'Sending...',
+            sent: 'Message sent. Thanks!',
+            error: 'Could not send. You can email directly instead.',
+            dailyBadge: 'Daily',
+            themeToLight: 'Light mode',
+            themeToDark: 'Dark mode',
+          },
+    [lang],
+  )
+
+  const filteredGear = useMemo(() => {
+    return GEAR_ITEMS.filter((item) => item.category === gearFilter)
+  }, [gearFilter])
 
   useEffect(() => {
-    mountedAtRef.current = Date.now()
-  }, [])
+    document.documentElement.classList.toggle('dark', isDark)
+  }, [isDark])
 
   useEffect(() => {
-    document.documentElement.lang = lang
+    try {
+      window.localStorage.setItem('bb_lang', lang)
+    } catch {
+      // Ignorer si le stockage est bloqué
+    }
   }, [lang])
 
   useEffect(() => {
-    window.localStorage.setItem('bb_theme', theme)
+    try {
+      window.localStorage.setItem('bb_theme', theme)
+    } catch {
+      // Ignorer si le stockage est bloqué
+    }
   }, [theme])
 
-  const [state, submitToFormspree, resetFormspree] = useForm(
-    SITE_CONFIG.formspreeId
-  )
-
-  const filteredGear = useMemo<GearItem[]>(
-    () => GEAR_ITEMS.filter((item) => item.category === activeTab),
-    [activeTab]
-  )
-
   useEffect(() => {
-    if (lightboxIndex === null || lightboxSlides.length === 0) return
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') {
-        setLightboxIndex(null)
-      } else if (e.key === 'ArrowRight') {
-        setLightboxIndex((prev) =>
-          prev === null ? 0 : (prev + 1) % lightboxSlides.length
-        )
-      } else if (e.key === 'ArrowLeft') {
-        setLightboxIndex((prev) =>
-          prev === null
-            ? 0
-            : (prev - 1 + lightboxSlides.length) % lightboxSlides.length
-        )
+    if (!lightbox) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightbox(null)
+      if (e.key === 'ArrowRight' && typeof lightbox.index === 'number') {
+        const nextIdx = (lightbox.index + 1) % GALLERY_PHOTOS.length
+        openGalleryAt(nextIdx)
+      }
+      if (e.key === 'ArrowLeft' && typeof lightbox.index === 'number') {
+        const prevIdx =
+          (lightbox.index - 1 + GALLERY_PHOTOS.length) % GALLERY_PHOTOS.length
+        openGalleryAt(prevIdx)
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [lightboxIndex, lightboxSlides.length])
+  })
 
-  function openLightboxById(id: string) {
-    const idx = lightboxSlides.findIndex((s) => s.id === id)
-    if (idx !== -1) setLightboxIndex(idx)
+  function openGalleryAt(index: number) {
+    const photo: GalleryPhoto = GALLERY_PHOTOS[index]
+    if (!photo) return
+    setLightbox({
+      src: photo.src,
+      alt: photo.alt,
+      caption: resolveLocalized(photo.caption, lang),
+      index,
+    })
   }
 
-  async function handleCopySpec(item: GearItem) {
-    const text = item.specCopy ?? `${item.slot}: ${item.name}`
+  async function handleCopyItem(item: GearItem) {
+    const text = item.specCopy || `${item.slot}: ${item.name}`
     try {
       await navigator.clipboard.writeText(text)
       setCopiedId(item.id)
-      window.setTimeout(() => {
-        setCopiedId((prev) => (prev === item.id ? null : prev))
-      }, 1800)
+      window.setTimeout(() => setCopiedId(null), 1500)
     } catch {
-      setCopiedId(null)
+      // Fallback silencieux si le presse-papier est bloqué
     }
   }
 
-  async function handleCopyFullList() {
-    const heading =
-      activeTab === 'pc'
-        ? `${SITE_CONFIG.handle} — ${t.gear.tabPc}`
-        : `${SITE_CONFIG.handle} — ${t.gear.tabPeripherals}`
-    const lines = filteredGear.map(
-      (item) => `- ${item.specCopy ?? `${item.slot}: ${item.name}`}`
-    )
-    const fullText = [heading, ...lines].join('\n')
-
+  async function handleCopyAll() {
+    const lines = filteredGear
+      .map((item) => item.specCopy || `${item.slot}: ${item.name}`)
+      .join('\n')
     try {
-      await navigator.clipboard.writeText(fullText)
+      await navigator.clipboard.writeText(lines)
       setCopiedAll(true)
       window.setTimeout(() => setCopiedAll(false), 1800)
     } catch {
-      setCopiedAll(false)
+      // Fallback silencieux
     }
   }
 
-  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(e: FormEvent) {
     e.preventDefault()
-    setBotError('')
-
-    if (formState.website.trim() !== '') {
-      setHoneypotTriggered(true)
-      return
+    if (!SITE_CONFIG.formspreeId) return
+    setStatus('sending')
+    try {
+      const res = await fetch(`https://formspree.io/f/${SITE_CONFIG.formspreeId}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ name, email, message: brief }),
+      })
+      if (!res.ok) throw new Error('Formspree error')
+      setStatus('sent')
+      setName('')
+      setEmail('')
+      setBrief('')
+    } catch {
+      setStatus('error')
     }
-
-    if (mountedAtRef.current === 0 || Date.now() - mountedAtRef.current < 2500) {
-      setBotError(t.contact.botError)
-      return
-    }
-
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-    if (!emailRegex.test(formState.email.trim())) {
-      setEmailError(t.contact.emailError)
-      return
-    }
-
-    setEmailError('')
-    await submitToFormspree(e)
   }
 
-  const isSucceeded = state.succeeded || honeypotTriggered
+  const heroSrc = SITE_CONFIG.heroImage.src
 
-  const surfaceCard = isLight
-    ? 'border-zinc-200/90 bg-white shadow-sm shadow-zinc-900/5'
-    : 'border-zinc-800/90 bg-zinc-900/55 shadow-lg shadow-black/30'
-
-  const focusRing = isLight
-    ? 'focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15 focus:outline-none'
-    : 'focus:border-emerald-400/70 focus:ring-2 focus:ring-emerald-400/15 focus:outline-none'
+  const surfaceCard = isDark
+    ? 'border-zinc-800/80 bg-zinc-900/50'
+    : 'border-zinc-200 bg-white shadow-xs'
+  const mutedText = isDark ? 'text-zinc-400' : 'text-zinc-600'
+  const headingText = isDark ? 'text-white' : 'text-zinc-950'
+  const subtleBtn = isDark
+    ? 'border-zinc-800 bg-zinc-900/70 text-zinc-200 hover:border-zinc-700'
+    : 'border-zinc-300 bg-white text-zinc-800 hover:border-zinc-400'
+  const primaryBtn = isDark
+    ? 'bg-white text-zinc-950 hover:bg-zinc-200'
+    : 'bg-zinc-950 text-white hover:bg-zinc-800'
+  const miniBtn = isDark
+    ? 'border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-zinc-700 hover:text-white'
+    : 'border-zinc-200 bg-zinc-50 text-zinc-700 hover:border-zinc-300 hover:text-zinc-950'
+  const inputCls = isDark
+    ? 'border-zinc-800 bg-zinc-950 text-white focus:border-zinc-600'
+    : 'border-zinc-300 bg-zinc-50 text-zinc-950 focus:border-zinc-500'
 
   return (
     <div
       className={`min-h-screen antialiased transition-colors duration-200 ${
-        isLight
-          ? 'bg-[#f6f8f7] text-zinc-900 selection:bg-emerald-700 selection:text-white'
-          : 'bg-zinc-950 text-zinc-100 selection:bg-emerald-400 selection:text-zinc-950'
+        isDark
+          ? 'bg-zinc-950 text-zinc-100 selection:bg-emerald-500/20 selection:text-emerald-200'
+          : 'bg-zinc-50 text-zinc-900 selection:bg-emerald-500/20 selection:text-emerald-950'
       }`}
     >
+      {/* Header */}
       <header
-        className={`sticky top-0 z-20 border-b backdrop-blur-md ${
-          isLight
-            ? 'border-zinc-200/80 bg-[#f6f8f7]/85'
-            : 'border-zinc-900/90 bg-zinc-950/85'
+        className={`sticky top-0 z-40 border-b backdrop-blur ${
+          isDark
+            ? 'border-zinc-900 bg-zinc-950/85'
+            : 'border-zinc-200 bg-white/85'
         }`}
       >
-        <div className="mx-auto flex max-w-3xl items-center justify-between px-6 py-4 text-sm">
-          <a
-            href="#"
-            className="inline-flex items-center gap-2 font-medium tracking-tight"
-          >
-            <span
-              className={`h-2 w-2 rounded-full ${
-                isLight
-                  ? 'bg-emerald-600'
-                  : 'bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.75)]'
-              }`}
-            />
-            <span>{SITE_CONFIG.handle}</span>
+        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3.5">
+          <a href="#top" className={`font-semibold tracking-tight ${headingText}`}>
+            {SITE_CONFIG.handle}
           </a>
 
-          <div className="flex items-center gap-4">
-            <nav
-              className={`flex items-center gap-4 ${
-                isLight ? 'text-zinc-600' : 'text-zinc-400'
-              }`}
+          <nav className={`hidden items-center gap-6 text-sm md:flex ${mutedText}`}>
+            <a href="#setup" className={isDark ? 'hover:text-white' : 'hover:text-zinc-950'}>
+              {copy.navSetup}
+            </a>
+            <a href="#gear" className={isDark ? 'hover:text-white' : 'hover:text-zinc-950'}>
+              {copy.navGear}
+            </a>
+            <a href="#clips" className={isDark ? 'hover:text-white' : 'hover:text-zinc-950'}>
+              {copy.navClips}
+            </a>
+            <a href="#kit" className={isDark ? 'hover:text-white' : 'hover:text-zinc-950'}>
+              {copy.navKit}
+            </a>
+            <a href="#contact" className={isDark ? 'hover:text-white' : 'hover:text-zinc-950'}>
+              {copy.navContact}
+            </a>
+          </nav>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium ${subtleBtn}`}
+              aria-label={isDark ? copy.themeToLight : copy.themeToDark}
+              title={isDark ? copy.themeToLight : copy.themeToDark}
             >
-              <a
-                href="#gear"
-                className={`transition ${
-                  isLight ? 'hover:text-emerald-800' : 'hover:text-emerald-300'
-                }`}
-              >
-                {t.nav.gear}
-              </a>
-              <a
-                href="#clips"
-                className={`transition ${
-                  isLight ? 'hover:text-emerald-800' : 'hover:text-emerald-300'
-                }`}
-              >
-                {t.nav.clips}
-              </a>
-              <a
-                href="#work-with-me"
-                className={`transition ${
-                  isLight ? 'hover:text-emerald-800' : 'hover:text-emerald-300'
-                }`}
-              >
-                {t.nav.contact}
-              </a>
-            </nav>
+              {isDark ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+              <span className="hidden sm:inline">
+                {isDark ? copy.themeToLight : copy.themeToDark}
+              </span>
+            </button>
 
             <button
               type="button"
-              onClick={() =>
-                setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))
-              }
-              aria-label={isLight ? t.theme.toDark : t.theme.toLight}
-              title={isLight ? t.theme.toDark : t.theme.toLight}
-              className={`inline-flex h-7 w-7 items-center justify-center rounded-md border transition ${
-                isLight
-                  ? 'border-zinc-300/90 bg-white text-zinc-700 shadow-2xs hover:border-emerald-600/50 hover:text-emerald-800'
-                  : 'border-zinc-800 bg-zinc-900/80 text-zinc-300 hover:border-emerald-500/40 hover:text-emerald-300'
-              }`}
+              onClick={() => setLang((prev) => (prev === 'en' ? 'fr' : 'en'))}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium ${subtleBtn}`}
+              aria-label="Switch language"
             >
-              {isLight ? (
-                <Moon className="h-3.5 w-3.5" />
-              ) : (
-                <Sun className="h-3.5 w-3.5" />
-              )}
+              <Languages className="h-3.5 w-3.5" />
+              {lang.toUpperCase()}
             </button>
-
-            <div
-              role="group"
-              aria-label="Language"
-              className={`inline-flex rounded-md border p-0.5 text-[11px] font-medium ${
-                isLight
-                  ? 'border-zinc-300/90 bg-zinc-100'
-                  : 'border-zinc-800 bg-zinc-900/80'
-              }`}
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  setLang('en')
-                  setEmailError('')
-                  setBotError('')
-                }}
-                className={`rounded px-2 py-0.5 transition ${
-                  lang === 'en'
-                    ? isLight
-                      ? 'bg-emerald-700 text-white'
-                      : 'bg-emerald-400 text-zinc-950'
-                    : isLight
-                      ? 'text-zinc-600 hover:text-zinc-950'
-                      : 'text-zinc-400 hover:text-zinc-100'
-                }`}
-              >
-                EN
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setLang('fr')
-                  setEmailError('')
-                  setBotError('')
-                }}
-                className={`rounded px-2 py-0.5 transition ${
-                  lang === 'fr'
-                    ? isLight
-                      ? 'bg-emerald-700 text-white'
-                      : 'bg-emerald-400 text-zinc-950'
-                    : isLight
-                      ? 'text-zinc-600 hover:text-zinc-950'
-                      : 'text-zinc-400 hover:text-zinc-100'
-                }`}
-              >
-                FR
-              </button>
-            </div>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-3xl px-6">
-        {/* Hero */}
-        <section
-          className={`flex flex-col items-center border-b py-16 text-center ${
-            isLight ? 'border-zinc-200/90' : 'border-zinc-900'
-          }`}
-        >
-          <p
-            className={`text-xs font-medium uppercase tracking-[0.22em] ${
-              isLight ? 'text-emerald-700' : 'text-emerald-400/90'
-            }`}
-          >
-            {SITE_CONFIG.domain}
-          </p>
-          <h1 className="mt-3 text-4xl font-semibold tracking-tight sm:text-5xl">
-            {SITE_CONFIG.handle}
-          </h1>
-          <p
-            className={`mt-4 max-w-xl text-base leading-relaxed ${
-              isLight ? 'text-zinc-600' : 'text-zinc-400'
-            }`}
-          >
-            {t.hero.tagline}
-          </p>
-
-          <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
-            <a
-              href={SITE_CONFIG.tiktok.url}
-              target="_blank"
-              rel="noreferrer"
-              className={`inline-flex items-center gap-2.5 rounded-full border px-4 py-2 text-sm font-medium transition ${
-                isLight
-                  ? 'border-emerald-700/25 bg-white text-zinc-900 shadow-sm shadow-emerald-950/5 hover:border-emerald-700/50 hover:bg-emerald-50/50'
-                  : 'border-emerald-500/35 bg-zinc-900/90 text-zinc-100 shadow-md shadow-black/30 hover:border-emerald-400/60 hover:bg-zinc-800/90'
-              }`}
-            >
-              <span>TikTok · {SITE_CONFIG.tiktok.handle}</span>
-              <span
-                className={`rounded-full px-2.5 py-0.5 text-xs tabular-nums ${
-                  isLight
-                    ? 'bg-emerald-50 text-emerald-800'
-                    : 'bg-emerald-500/15 text-emerald-300'
-                }`}
-              >
-                {formatFollowers(
-                  SITE_CONFIG.tiktok.followersCount,
-                  t.hero.followFallback,
-                  t.hero.followersSuffix
-                )}
-              </span>
-              <ArrowUpRight
-                className={`h-4 w-4 ${
-                  isLight ? 'text-emerald-700' : 'text-emerald-400'
-                }`}
-              />
-            </a>
-
-            <a
-              href="#work-with-me"
-              className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm transition ${
-                isLight
-                  ? 'border-zinc-300 bg-white/80 text-zinc-700 hover:border-zinc-400 hover:text-zinc-950'
-                  : 'border-zinc-800 bg-zinc-900/40 text-zinc-300 hover:border-zinc-700 hover:text-white'
-              }`}
-            >
-              <Mail className="h-4 w-4" />
-              {t.hero.ctaContact}
-            </a>
-          </div>
-
-          {SITE_CONFIG.heroImage.src && (
-            <div
-              className={`mt-10 w-full overflow-hidden rounded-2xl border ${surfaceCard}`}
-            >
-              {!brokenPhotos.hero ? (
-                <button
-                  type="button"
-                  onClick={() => openLightboxById('hero')}
-                  className="block w-full text-left transition hover:opacity-95"
-                >
-                  <img
-                    src={SITE_CONFIG.heroImage.src}
-                    alt={SITE_CONFIG.heroImage.alt}
-                    onError={() =>
-                      setBrokenPhotos((prev) => ({ ...prev, hero: true }))
-                    }
-                    className="aspect-video w-full object-cover"
-                  />
-                </button>
-              ) : (
-                <div className="flex aspect-video w-full flex-col items-center justify-center gap-1 px-4 text-center text-xs text-zinc-500">
-                  <span>Setup image not found</span>
-                  <code className="font-mono text-[11px]">
-                    {SITE_CONFIG.heroImage.src}
-                  </code>
-                </div>
-              )}
-            </div>
-          )}
-
-          <div className="mt-3 grid w-full grid-cols-3 gap-3">
-            {GALLERY_PHOTOS.map((photo) => {
-              const isBroken = Boolean(brokenPhotos[photo.id])
-              return (
-                <div
-                  key={photo.id}
-                  className={`overflow-hidden rounded-xl border text-left transition ${surfaceCard} ${
-                    isLight
-                      ? 'hover:border-emerald-700/40'
-                      : 'hover:border-emerald-500/40'
-                  }`}
-                >
-                  {!isBroken ? (
-                    <button
-                      type="button"
-                      onClick={() => openLightboxById(photo.id)}
-                      className="group block w-full text-left"
-                    >
-                      <img
-                        src={photo.src}
-                        alt={photo.alt}
-                        onError={() =>
-                          setBrokenPhotos((prev) => ({
-                            ...prev,
-                            [photo.id]: true,
-                          }))
-                        }
-                        className="aspect-video w-full object-cover transition duration-200 group-hover:scale-[1.03]"
-                      />
-                    </button>
-                  ) : (
-                    <div
-                      className={`flex aspect-video w-full flex-col items-center justify-center px-2 text-center text-[11px] ${
-                        isLight
-                          ? 'bg-zinc-100 text-zinc-500'
-                          : 'bg-zinc-950/70 text-zinc-500'
-                      }`}
-                    >
-                      <span>Add image</span>
-                      <code className="mt-0.5 font-mono text-[10px] opacity-80">
-                        public{photo.src}
-                      </code>
-                    </div>
-                  )}
-                  <span
-                    className={`block px-2.5 py-1.5 text-[11px] leading-snug ${
-                      isLight ? 'text-zinc-600' : 'text-zinc-400'
-                    }`}
-                  >
-                    {resolveText(photo.caption, lang)}
-                  </span>
-                </div>
-              )
-            })}
-          </div>
-        </section>
-
-        {/* My Gear */}
-        <section
-          id="gear"
-          className={`border-b py-16 ${
-            isLight ? 'border-zinc-200/90' : 'border-zinc-900'
-          }`}
-        >
+      <main id="top" className="mx-auto max-w-5xl space-y-20 px-4 py-12">
+        {/* Hero & Setup */}
+        <section id="setup" className="space-y-6">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-            <div>
-              <h2 className="text-2xl font-semibold tracking-tight">
-                {t.gear.title}
-              </h2>
-              <p
-                className={`mt-1 text-sm ${
-                  isLight ? 'text-zinc-600' : 'text-zinc-400'
+            <div className="space-y-2">
+              <div
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs ${
+                  isDark
+                    ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-300'
+                    : 'border-emerald-600/20 bg-emerald-50 text-emerald-700'
                 }`}
               >
-                {t.gear.subtitle}
+                <Sparkles className="h-3.5 w-3.5" />
+                {copy.heroBadge}
+              </div>
+              <h1 className={`text-3xl font-semibold tracking-tight sm:text-4xl ${headingText}`}>
+                {SITE_CONFIG.domain}
+              </h1>
+              <p className={`max-w-xl text-sm sm:text-base ${mutedText}`}>
+                {SITE_CONFIG.tagline}
               </p>
             </div>
 
-            <div
-              role="tablist"
-              aria-label="Gear categories"
-              className={`inline-flex rounded-lg border p-1 text-sm ${
-                isLight
-                  ? 'border-zinc-200 bg-zinc-100/90 shadow-2xs'
-                  : 'border-zinc-800 bg-zinc-900/80'
-              }`}
-            >
+            <div className="flex items-center gap-2.5">
+              <a
+                href="#gear"
+                className={`rounded-lg px-4 py-2 text-sm font-medium ${primaryBtn}`}
+              >
+                {copy.heroCtaPrimary}
+              </a>
+              <a
+                href={SITE_CONFIG.tiktok.url}
+                target="_blank"
+                rel="noreferrer"
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-4 py-2 text-sm font-medium ${subtleBtn}`}
+              >
+                {copy.heroCtaSecondary}
+                <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+            </div>
+          </div>
+
+          {heroSrc && !heroBroken && (
+            <figure className={`overflow-hidden rounded-2xl border ${surfaceCard}`}>
               <button
                 type="button"
-                role="tab"
-                aria-selected={activeTab === 'pc'}
-                onClick={() => setActiveTab('pc')}
-                className={`rounded-md px-3.5 py-1.5 font-medium transition ${
-                  activeTab === 'pc'
-                    ? isLight
-                      ? 'bg-emerald-700 text-white shadow-2xs'
-                      : 'bg-emerald-400 text-zinc-950'
-                    : isLight
-                      ? 'text-zinc-600 hover:text-zinc-950'
-                      : 'text-zinc-400 hover:text-zinc-100'
-                }`}
+                onClick={() =>
+                  setLightbox({
+                    src: heroSrc,
+                    alt: SITE_CONFIG.heroImage.alt,
+                    caption: resolveLocalized(SITE_CONFIG.heroImage.caption, lang),
+                  })
+                }
+                className="block w-full text-left"
               >
-                {t.gear.tabPc}
+                <img
+                  src={heroSrc}
+                  alt={SITE_CONFIG.heroImage.alt}
+                  onError={() => setHeroBroken(true)}
+                  className="aspect-video w-full object-cover"
+                />
               </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'peripherals'}
-                onClick={() => setActiveTab('peripherals')}
-                className={`rounded-md px-3.5 py-1.5 font-medium transition ${
-                  activeTab === 'peripherals'
-                    ? isLight
-                      ? 'bg-emerald-700 text-white shadow-2xs'
-                      : 'bg-emerald-400 text-zinc-950'
-                    : isLight
-                      ? 'text-zinc-600 hover:text-zinc-950'
-                      : 'text-zinc-400 hover:text-zinc-100'
+              <figcaption
+                className={`border-t px-4 py-2.5 text-xs ${mutedText} ${
+                  isDark ? 'border-zinc-800/70' : 'border-zinc-200'
                 }`}
               >
-                {t.gear.tabPeripherals}
+                {resolveLocalized(SITE_CONFIG.heroImage.caption, lang)}
+              </figcaption>
+            </figure>
+          )}
+
+          {/* Gallery */}
+          <div className="space-y-3">
+            <h2 className={`text-sm font-medium ${mutedText}`}>{copy.galleryTitle}</h2>
+            <div className="grid gap-4 sm:grid-cols-3">
+              {GALLERY_PHOTOS.map((photo, idx) => (
+                <figure
+                  key={photo.id}
+                  className={`overflow-hidden rounded-xl border ${surfaceCard}`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => openGalleryAt(idx)}
+                    className="block w-full text-left"
+                  >
+                    {!brokenGallery[photo.id] ? (
+                      <img
+                        src={photo.src}
+                        alt={photo.alt}
+                        loading="lazy"
+                        onError={() =>
+                          setBrokenGallery((prev) => ({ ...prev, [photo.id]: true }))
+                        }
+                        className="aspect-video w-full object-cover transition duration-200 hover:scale-[1.02]"
+                      />
+                    ) : (
+                      <div
+                        className={`flex aspect-video w-full items-center justify-center text-xs ${mutedText} ${
+                          isDark ? 'bg-zinc-950' : 'bg-zinc-100'
+                        }`}
+                      >
+                        {photo.src}
+                      </div>
+                    )}
+                  </button>
+                  <figcaption className={`px-3 py-2 text-xs ${mutedText}`}>
+                    {resolveLocalized(photo.caption, lang)}
+                  </figcaption>
+                </figure>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Gear */}
+        <section id="gear" className="space-y-5">
+          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+            <div>
+              <h2 className={`text-2xl font-semibold tracking-tight ${headingText}`}>
+                {copy.gearTitle}
+              </h2>
+              <p className={`text-sm ${mutedText}`}>{copy.gearSubtitle}</p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {(['pc', 'peripherals'] as const).map((filter) => {
+                const label = filter === 'pc' ? copy.filterPc : copy.filterPeripherals
+                const active = gearFilter === filter
+                return (
+                  <button
+                    key={filter}
+                    type="button"
+                    onClick={() => setGearFilter(filter)}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                      active ? primaryBtn : `border ${subtleBtn}`
+                    }`}
+                  >
+                    {label}
+                  </button>
+                )
+              })}
+
+              <button
+                type="button"
+                onClick={handleCopyAll}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium ${subtleBtn}`}
+              >
+                {copiedAll ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-emerald-500" />
+                    {copy.copied}
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" />
+                    {copy.copyAll}
+                  </>
+                )}
               </button>
             </div>
           </div>
 
-          <div
-            className={`mt-8 divide-y rounded-xl border ${surfaceCard} ${
-              isLight ? 'divide-zinc-200/80' : 'divide-zinc-800/70'
-            }`}
-          >
-            {filteredGear.map((item) => {
-              const isCopied = copiedId === item.id
-              const noteText = resolveText(item.note, lang)
-              return (
-                <div
-                  key={item.id}
-                  className="flex flex-col justify-between gap-3 px-5 py-4 sm:flex-row sm:items-center"
-                >
-                  <div className="min-w-0">
+          <div className="grid gap-3 sm:grid-cols-2">
+            {filteredGear.map((item) => (
+              <div
+                key={item.id}
+                className={`flex flex-col justify-between gap-3 rounded-xl border p-4 ${surfaceCard}`}
+              >
+                <div className="flex items-start gap-3">
+                  <GearPreview
+                    item={item}
+                    broken={Boolean(brokenGearImages[item.id])}
+                    theme={theme}
+                    onError={() =>
+                      setBrokenGearImages((prev) => ({ ...prev, [item.id]: true }))
+                    }
+                  />
+
+                  <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <p
-                        className={`font-mono text-[11px] uppercase tracking-wider ${
-                          isLight ? 'text-emerald-800/80' : 'text-emerald-400/80'
-                        }`}
-                      >
+                      <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-500">
                         {item.slot}
-                      </p>
-                      {item.badge && (
+                      </span>
+                      {item.badge === 'Daily' && (
                         <span
-                          className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${badgeStyles(
-                            item.badge,
-                            isLight
-                          )}`}
+                          className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${
+                            isDark
+                              ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                              : 'border-emerald-600/25 bg-emerald-50 text-emerald-700'
+                          }`}
+                        >
+                          {copy.dailyBadge}
+                        </span>
+                      )}
+                      {item.badge && item.badge !== 'Daily' && (
+                        <span
+                          className={`rounded-full border px-2 py-0.5 text-[10px] ${
+                            isDark
+                              ? 'border-zinc-700 bg-zinc-800 text-zinc-300'
+                              : 'border-zinc-200 bg-zinc-100 text-zinc-700'
+                          }`}
                         >
                           {item.badge}
                         </span>
                       )}
                     </div>
-                    <p
-                      className={`mt-0.5 truncate text-sm font-medium sm:text-base ${
-                        isLight ? 'text-zinc-900' : 'text-zinc-100'
-                      }`}
-                    >
-                      {item.name}
-                    </p>
-                    {noteText && (
-                      <p
-                        className={`mt-1 text-xs ${
-                          isLight ? 'text-zinc-600' : 'text-zinc-400'
-                        }`}
-                      >
-                        {noteText}
+                    <h3 className={`mt-0.5 font-medium ${headingText}`}>{item.name}</h3>
+                    {item.note && (
+                      <p className={`mt-1 text-xs ${mutedText}`}>
+                        {resolveLocalized(item.note, lang)}
                       </p>
                     )}
                   </div>
-
-                  <div className="flex shrink-0 items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleCopySpec(item)}
-                      className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition ${
-                        isLight
-                          ? 'border-zinc-200 bg-zinc-50 text-zinc-700 hover:border-emerald-700/40 hover:text-emerald-800'
-                          : 'border-zinc-800 bg-zinc-950/60 text-zinc-300 hover:border-emerald-500/40 hover:text-emerald-300'
-                      }`}
-                      title={t.gear.copySpec}
-                    >
-                      {isCopied ? (
-                        <>
-                          <Check className="h-3.5 w-3.5 text-emerald-500" />
-                          {t.gear.copied}
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="h-3.5 w-3.5" />
-                          {t.gear.copySpec}
-                        </>
-                      )}
-                    </button>
-
-                    <a
-                      href={item.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition ${
-                        isLight
-                          ? 'border-zinc-200 bg-zinc-50 text-zinc-700 hover:border-emerald-700/40 hover:text-emerald-800'
-                          : 'border-zinc-800 bg-zinc-950/60 text-zinc-300 hover:border-emerald-500/40 hover:text-emerald-300'
-                      }`}
-                    >
-                      {t.gear.link}
-                      <ArrowUpRight className="h-3.5 w-3.5" />
-                    </a>
-                  </div>
                 </div>
-              )
-            })}
-          </div>
 
-          <div className="mt-3 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-            <p className="text-[11px] leading-relaxed text-zinc-500">
-              {t.gear.disclosure}
-            </p>
+                <div
+                  className={`flex items-center justify-end gap-2 border-t pt-2.5 ${
+                    isDark ? 'border-zinc-800/60' : 'border-zinc-200/80'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => handleCopyItem(item)}
+                    className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs ${miniBtn}`}
+                  >
+                    {copiedId === item.id ? (
+                      <>
+                        <Check className="h-3 w-3 text-emerald-500" />
+                        {copy.copied}
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3 w-3" />
+                        {copy.copySpec}
+                      </>
+                    )}
+                  </button>
 
-            <button
-              type="button"
-              onClick={handleCopyFullList}
-              className={`inline-flex shrink-0 items-center gap-1.5 self-start rounded-lg border px-3 py-1.5 text-xs font-medium transition sm:self-auto ${
-                isLight
-                  ? 'border-zinc-200 bg-white text-zinc-700 shadow-2xs hover:border-emerald-700/40 hover:text-emerald-800'
-                  : 'border-zinc-800 bg-zinc-900/70 text-zinc-300 hover:border-emerald-500/40 hover:text-emerald-300'
-              }`}
-            >
-              {copiedAll ? (
-                <>
-                  <Check className="h-3.5 w-3.5 text-emerald-500" />
-                  {t.gear.copiedAll}
-                </>
-              ) : (
-                <>
-                  <Copy className="h-3.5 w-3.5" />
-                  {t.gear.copyAll}
-                </>
-              )}
-            </button>
+                  <a
+                    href={item.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs ${miniBtn}`}
+                  >
+                    {copy.openLink}
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
+              </div>
+            ))}
           </div>
         </section>
 
         {/* TikTok Clips */}
-        <section
-          id="clips"
-          className={`border-b py-16 ${
-            isLight ? 'border-zinc-200/90' : 'border-zinc-900'
-          }`}
-        >
-          <div className="flex items-end justify-between gap-4">
-            <div>
-              <h2 className="text-2xl font-semibold tracking-tight">
-                {t.clips.title}
-              </h2>
-              <p
-                className={`mt-1 text-sm ${
-                  isLight ? 'text-zinc-600' : 'text-zinc-400'
+        <section id="clips" className="space-y-4">
+          <div>
+            <h2 className={`text-2xl font-semibold tracking-tight ${headingText}`}>
+              {copy.clipsTitle}
+            </h2>
+            <p className={`text-sm ${mutedText}`}>{copy.clipsSubtitle}</p>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-3">
+            {TIKTOK_CLIPS.map((clip) => (
+              <a
+                key={clip.id}
+                href={clip.url}
+                target="_blank"
+                rel="noreferrer"
+                className={`group flex flex-col justify-between rounded-xl border p-4 ${surfaceCard} ${
+                  isDark ? 'hover:border-zinc-700' : 'hover:border-zinc-300'
                 }`}
               >
-                {t.clips.subtitle}
-              </p>
+                <div className="space-y-2">
+                  <div className={`flex items-center justify-between text-xs ${mutedText}`}>
+                    <span
+                      className={`rounded px-2 py-0.5 ${
+                        isDark ? 'bg-zinc-800 text-zinc-200' : 'bg-zinc-100 text-zinc-800'
+                      }`}
+                    >
+                      {clip.tag}
+                    </span>
+                    <span className="font-mono">{clip.duration}</span>
+                  </div>
+                  <h3
+                    className={`font-medium ${headingText} ${
+                      isDark ? 'group-hover:text-emerald-300' : 'group-hover:text-emerald-700'
+                    }`}
+                  >
+                    {clip.title}
+                  </h3>
+                </div>
+                <div className={`mt-4 inline-flex items-center gap-1 text-xs ${mutedText}`}>
+                  {SITE_CONFIG.tiktok.handle}
+                  <ExternalLink className="h-3 w-3" />
+                </div>
+              </a>
+            ))}
+          </div>
+        </section>
+
+        {/* Media Kit */}
+        <section id="kit" className="space-y-4">
+          <div>
+            <h2 className={`text-2xl font-semibold tracking-tight ${headingText}`}>
+              {copy.kitTitle}
+            </h2>
+            <p className={`text-sm ${mutedText}`}>{copy.kitSubtitle}</p>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            {MEDIA_KIT_FORMATS.map((fmt) => (
+              <div key={fmt.id} className={`rounded-xl border p-4 ${surfaceCard}`}>
+                <h3 className={`font-medium ${headingText}`}>
+                  {resolveLocalized(fmt.label, lang)}
+                </h3>
+                <p className={`mt-1 text-xs ${mutedText}`}>
+                  {resolveLocalized(fmt.detail, lang)}
+                </p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Contact */}
+        <section id="contact" className="space-y-4">
+          <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
+            <div>
+              <h2 className={`text-2xl font-semibold tracking-tight ${headingText}`}>
+                {copy.contactTitle}
+              </h2>
+              <p className={`text-sm ${mutedText}`}>{copy.contactSubtitle}</p>
             </div>
             <a
-              href={SITE_CONFIG.tiktok.url}
-              target="_blank"
-              rel="noreferrer"
-              className={`text-xs font-medium transition ${
-                isLight
-                  ? 'text-emerald-700 hover:text-emerald-900'
-                  : 'text-emerald-400 hover:text-emerald-300'
+              href={`mailto:${SITE_CONFIG.contactEmail}`}
+              className={`inline-flex items-center gap-1.5 text-sm hover:underline ${
+                isDark ? 'text-emerald-300' : 'text-emerald-700'
               }`}
             >
-              {t.clips.allVideos}
+              <Mail className="h-4 w-4" />
+              {SITE_CONFIG.contactEmail}
             </a>
           </div>
 
-          <div className="mt-8 grid gap-4 sm:grid-cols-3">
-            {TIKTOK_CLIPS.map((clip) => {
-              const showThumb = Boolean(clip.thumbnail && !brokenClips[clip.id])
-              return (
-                <a
-                  key={clip.id}
-                  href={clip.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className={`group flex flex-col overflow-hidden rounded-xl border transition ${surfaceCard} ${
-                    isLight
-                      ? 'hover:border-emerald-700/40'
-                      : 'hover:border-emerald-500/40'
-                  }`}
-                >
-                  {showThumb && (
-                    <div
-                      className={`relative aspect-[4/5] w-full overflow-hidden border-b ${
-                        isLight
-                          ? 'border-zinc-200/80 bg-zinc-100'
-                          : 'border-zinc-800/80 bg-zinc-950'
-                      }`}
-                    >
-                      <img
-                        src={clip.thumbnail}
-                        alt={clip.title}
-                        onError={() =>
-                          setBrokenClips((prev) => ({
-                            ...prev,
-                            [clip.id]: true,
-                          }))
-                        }
-                        className="h-full w-full object-cover transition duration-200 group-hover:scale-[1.03]"
-                      />
-                      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/65 to-transparent" />
-                      <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                        <span className="flex h-10 w-10 scale-95 items-center justify-center rounded-full border border-white/25 bg-black/55 text-emerald-300 opacity-0 backdrop-blur-xs transition duration-200 group-hover:scale-100 group-hover:opacity-100">
-                          <Play className="ml-0.5 h-4 w-4 fill-current" />
-                        </span>
-                      </div>
-                      <span className="absolute bottom-2.5 right-2.5 rounded bg-black/75 px-1.5 py-0.5 font-mono text-[10px] text-zinc-100 tabular-nums">
-                        {clip.duration}
-                      </span>
-                    </div>
-                  )}
-
-                  <div className="flex flex-1 flex-col justify-between p-4">
-                    <div>
-                      <div className="flex items-center justify-between text-xs text-zinc-500">
-                        <span
-                          className={`inline-flex items-center gap-1.5 ${
-                            isLight ? 'text-zinc-700' : 'text-zinc-300'
-                          }`}
-                        >
-                          <Film
-                            className={`h-3.5 w-3.5 ${
-                              isLight ? 'text-emerald-700' : 'text-emerald-400'
-                            }`}
-                          />
-                          {clip.tag}
-                        </span>
-                        {!showThumb && (
-                          <span className="font-mono tabular-nums">
-                            {clip.duration}
-                          </span>
-                        )}
-                      </div>
-                      <p
-                        className={`mt-3 text-sm font-medium leading-snug ${
-                          isLight ? 'text-zinc-900' : 'text-zinc-100'
-                        }`}
-                      >
-                        {clip.title}
-                      </p>
-                    </div>
-                    <span
-                      className={`mt-5 inline-flex items-center gap-1 text-xs transition ${
-                        isLight
-                          ? 'text-zinc-600 group-hover:text-emerald-800'
-                          : 'text-zinc-400 group-hover:text-emerald-300'
-                      }`}
-                    >
-                      {t.clips.watch}
-                      <ArrowUpRight className="h-3.5 w-3.5" />
-                    </span>
-                  </div>
-                </a>
-              )
-            })}
-          </div>
-        </section>
-
-        {/* Work With Me */}
-        <section id="work-with-me" className="py-16">
-          <div className="max-w-xl">
-            <h2 className="text-2xl font-semibold tracking-tight">
-              {t.contact.title}
-            </h2>
-            <p
-              className={`mt-2 text-sm leading-relaxed ${
-                isLight ? 'text-zinc-600' : 'text-zinc-400'
-              }`}
-            >
-              {t.contact.subtitlePrefix} {SITE_CONFIG.contactEmail}.
-            </p>
-
-            {/* Compact Media Kit */}
-            <div className={`mt-6 rounded-xl border p-4 ${surfaceCard}`}>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs font-medium uppercase tracking-wider text-zinc-500">
-                  {t.mediaKit.title}
-                </p>
-                <span
-                  className={`font-mono text-[10px] ${
-                    isLight ? 'text-emerald-800/80' : 'text-emerald-400/80'
-                  }`}
-                >
-                  {t.mediaKit.meta}
-                </span>
-              </div>
-              <div className="mt-3 grid gap-2.5 sm:grid-cols-3">
-                {MEDIA_KIT_FORMATS.map((fmt) => (
-                  <div
-                    key={fmt.id}
-                    className={`rounded-lg border px-3 py-2.5 ${
-                      isLight
-                        ? 'border-zinc-200/80 bg-zinc-50/80'
-                        : 'border-zinc-800/80 bg-zinc-950/60'
-                    }`}
-                  >
-                    <p
-                      className={`text-xs font-medium ${
-                        isLight ? 'text-zinc-900' : 'text-zinc-100'
-                      }`}
-                    >
-                      {fmt.label[lang]}
-                    </p>
-                    <p className="mt-1 text-[11px] leading-snug text-zinc-500">
-                      {fmt.detail[lang]}
-                    </p>
-                  </div>
-                ))}
-              </div>
+          <form
+            onSubmit={handleSubmit}
+            className={`space-y-3 rounded-xl border p-5 ${surfaceCard}`}
+          >
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className={`space-y-1 text-xs ${mutedText}`}>
+                <span>{copy.labelName}</span>
+                <input
+                  type="text"
+                  required
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  className={`w-full rounded-lg border px-3 py-2 text-sm outline-none ${inputCls}`}
+                />
+              </label>
+              <label className={`space-y-1 text-xs ${mutedText}`}>
+                <span>{copy.labelEmail}</span>
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className={`w-full rounded-lg border px-3 py-2 text-sm outline-none ${inputCls}`}
+                />
+              </label>
             </div>
 
-            {isSucceeded ? (
-              <div className={`mt-8 rounded-xl border p-6 ${surfaceCard}`}>
-                <div
-                  className={`flex items-center gap-2 text-sm font-medium ${
-                    isLight ? 'text-zinc-900' : 'text-zinc-100'
-                  }`}
-                >
-                  <Check className="h-4 w-4 text-emerald-500" />
-                  {t.contact.successTitle}
-                </div>
-                <p
-                  className={`mt-2 text-xs ${
-                    isLight ? 'text-zinc-600' : 'text-zinc-400'
-                  }`}
-                >
-                  {t.contact.successDescPrefix} {SITE_CONFIG.contactEmail}.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    resetFormspree()
-                    setHoneypotTriggered(false)
-                    setEmailError('')
-                    setBotError('')
-                    setFormState({
-                      name: '',
-                      email: '',
-                      company: '',
-                      message: '',
-                      website: '',
-                    })
-                    mountedAtRef.current = Date.now()
-                  }}
-                  className={`mt-4 text-xs font-medium underline underline-offset-4 ${
-                    isLight ? 'text-emerald-800' : 'text-emerald-300'
-                  }`}
-                >
-                  {t.contact.sendAnother}
-                </button>
-              </div>
-            ) : (
-              <form onSubmit={handleSubmit} noValidate className="mt-8 space-y-4">
-                <input
-                  type="hidden"
-                  name="_subject"
-                  value={`Work With Me — ${SITE_CONFIG.domain}`}
-                />
+            <label className={`block space-y-1 text-xs ${mutedText}`}>
+              <span>{copy.labelBrief}</span>
+              <textarea
+                rows={4}
+                required
+                value={brief}
+                onChange={(e) => setBrief(e.target.value)}
+                className={`w-full rounded-lg border px-3 py-2 text-sm outline-none ${inputCls}`}
+              />
+            </label>
 
-                {/* Honeypot field hidden from humans */}
-                <div className="hidden" aria-hidden="true">
-                  <label>
-                    Website
-                    <input
-                      type="text"
-                      name="_gotcha"
-                      tabIndex={-1}
-                      autoComplete="off"
-                      value={formState.website}
-                      onChange={(e) =>
-                        setFormState({ ...formState, website: e.target.value })
-                      }
-                    />
-                  </label>
-                </div>
-
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <label className="block text-sm">
-                    <span className={isLight ? 'text-zinc-600' : 'text-zinc-400'}>
-                      {t.contact.nameLabel}
-                    </span>
-                    <input
-                      type="text"
-                      name="name"
-                      required
-                      value={formState.name}
-                      onChange={(e) =>
-                        setFormState({ ...formState, name: e.target.value })
-                      }
-                      placeholder={t.contact.namePlaceholder}
-                      className={`mt-1.5 w-full rounded-lg border px-3.5 py-2.5 text-sm shadow-2xs ${focusRing} ${
-                        isLight
-                          ? 'border-zinc-300 bg-white text-zinc-900 placeholder:text-zinc-400'
-                          : 'border-zinc-800 bg-zinc-900/75 text-zinc-100 placeholder:text-zinc-600'
-                      }`}
-                    />
-                  </label>
-                  <label className="block text-sm">
-                    <span className={isLight ? 'text-zinc-600' : 'text-zinc-400'}>
-                      {t.contact.emailLabel}
-                    </span>
-                    <input
-                      type="email"
-                      name="email"
-                      required
-                      value={formState.email}
-                      onChange={(e) => {
-                        setFormState({ ...formState, email: e.target.value })
-                        if (emailError) setEmailError('')
-                      }}
-                      placeholder={t.contact.emailPlaceholder}
-                      className={`mt-1.5 w-full rounded-lg border px-3.5 py-2.5 text-sm shadow-2xs ${
-                        emailError
-                          ? 'border-red-500 focus:border-red-400 focus:outline-none'
-                          : focusRing
-                      } ${
-                        isLight
-                          ? 'border-zinc-300 bg-white text-zinc-900 placeholder:text-zinc-400'
-                          : 'border-zinc-800 bg-zinc-900/75 text-zinc-100 placeholder:text-zinc-600'
-                      }`}
-                    />
-                    {emailError && (
-                      <p className="mt-1.5 text-xs text-red-500">{emailError}</p>
-                    )}
-                    <ValidationError
-                      prefix="Email"
-                      field="email"
-                      errors={state.errors}
-                      className="mt-1.5 text-xs text-red-500"
-                    />
-                  </label>
-                </div>
-
-                <label className="block text-sm">
-                  <span className={isLight ? 'text-zinc-600' : 'text-zinc-400'}>
-                    {t.contact.companyLabel}
+            <div className="flex items-center justify-between gap-3 pt-1">
+              <div className="text-xs">
+                {status === 'sent' && (
+                  <span className={isDark ? 'text-emerald-400' : 'text-emerald-700'}>
+                    {copy.sent}
                   </span>
-                  <input
-                    type="text"
-                    name="company"
-                    value={formState.company}
-                    onChange={(e) =>
-                      setFormState({ ...formState, company: e.target.value })
-                    }
-                    placeholder={t.contact.companyPlaceholder}
-                    className={`mt-1.5 w-full rounded-lg border px-3.5 py-2.5 text-sm shadow-2xs ${focusRing} ${
-                      isLight
-                        ? 'border-zinc-300 bg-white text-zinc-900 placeholder:text-zinc-400'
-                        : 'border-zinc-800 bg-zinc-900/75 text-zinc-100 placeholder:text-zinc-600'
-                    }`}
-                  />
-                </label>
-
-                <label className="block text-sm">
-                  <span className={isLight ? 'text-zinc-600' : 'text-zinc-400'}>
-                    {t.contact.messageLabel}
-                  </span>
-                  <textarea
-                    name="message"
-                    required
-                    rows={4}
-                    value={formState.message}
-                    onChange={(e) =>
-                      setFormState({ ...formState, message: e.target.value })
-                    }
-                    placeholder={t.contact.messagePlaceholder}
-                    className={`mt-1.5 w-full rounded-lg border px-3.5 py-2.5 text-sm shadow-2xs ${focusRing} ${
-                      isLight
-                        ? 'border-zinc-300 bg-white text-zinc-900 placeholder:text-zinc-400'
-                        : 'border-zinc-800 bg-zinc-900/75 text-zinc-100 placeholder:text-zinc-600'
-                    }`}
-                  />
-                  <ValidationError
-                    prefix="Message"
-                    field="message"
-                    errors={state.errors}
-                    className="mt-1.5 text-xs text-red-500"
-                  />
-                </label>
-
-                {botError && (
-                  <p className="text-xs text-red-500">{botError}</p>
                 )}
-
-                <ValidationError
-                  errors={state.errors}
-                  className="text-xs text-red-500"
-                />
-
-                <button
-                  type="submit"
-                  disabled={state.submitting}
-                  className={`inline-flex items-center gap-2 rounded-lg px-5 py-2.5 text-sm font-medium transition disabled:opacity-60 ${
-                    isLight
-                      ? 'bg-emerald-700 text-white shadow-sm shadow-emerald-900/20 hover:bg-emerald-800'
-                      : 'bg-emerald-400 text-zinc-950 shadow-md shadow-emerald-500/15 hover:bg-emerald-300'
-                  }`}
-                >
-                  <Send className="h-4 w-4" />
-                  {state.submitting ? t.contact.submitting : t.contact.submit}
-                </button>
-              </form>
-            )}
-          </div>
+                {status === 'error' && (
+                  <span className={isDark ? 'text-rose-400' : 'text-rose-700'}>
+                    {copy.error}
+                  </span>
+                )}
+              </div>
+              <button
+                type="submit"
+                disabled={status === 'sending'}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-60 ${primaryBtn}`}
+              >
+                <Send className="h-3.5 w-3.5" />
+                {status === 'sending' ? copy.sending : copy.submit}
+              </button>
+            </div>
+          </form>
         </section>
       </main>
 
-      <footer
-        className={`border-t py-8 text-xs text-zinc-500 ${
-          isLight ? 'border-zinc-200/90' : 'border-zinc-900'
-        }`}
-      >
-        <div className="mx-auto flex max-w-3xl items-center justify-between px-6">
-          <span>{SITE_CONFIG.domain}</span>
-          <span className="font-mono">{t.footer.version}</span>
-        </div>
-      </footer>
-
       {/* Lightbox */}
-      {activeSlide && lightboxIndex !== null && (
+      {lightbox && (
         <div
           role="dialog"
           aria-modal="true"
-          onClick={() => setLightboxIndex(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4"
+          onClick={() => setLightbox(null)}
         >
           <div
+            className="relative w-full max-w-4xl space-y-2"
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-4xl overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950 shadow-2xl"
           >
-            <div className="flex items-center justify-between gap-3 border-b border-zinc-900 px-4 py-3 text-xs text-zinc-400">
-              <div className="flex min-w-0 items-center gap-2.5">
-                <span className="shrink-0 rounded bg-zinc-900 px-2 py-0.5 font-mono text-[10px] text-emerald-400 tabular-nums">
-                  {lightboxIndex + 1} / {lightboxSlides.length}
-                </span>
-                <span className="truncate">
-                  {resolveText(activeSlide.caption, lang)}
-                </span>
-              </div>
+            <button
+              type="button"
+              onClick={() => setLightbox(null)}
+              aria-label="Close"
+              className="absolute right-3 top-3 z-10 rounded-lg bg-zinc-900/90 p-2 text-zinc-200 hover:bg-zinc-800"
+            >
+              <X className="h-4 w-4" />
+            </button>
 
-              <div className="flex shrink-0 items-center gap-1.5">
+            {typeof lightbox.index === 'number' && (
+              <>
                 <button
                   type="button"
                   onClick={() =>
-                    setLightboxIndex(
-                      (lightboxIndex - 1 + lightboxSlides.length) %
-                        lightboxSlides.length
+                    openGalleryAt(
+                      (lightbox.index! - 1 + GALLERY_PHOTOS.length) %
+                        GALLERY_PHOTOS.length,
                     )
                   }
-                  aria-label={t.lightbox.prev}
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-zinc-800 text-zinc-200 hover:border-emerald-500/50 hover:text-emerald-300"
+                  aria-label="Previous image"
+                  className="absolute left-3 top-1/2 z-10 -translate-y-1/2 rounded-lg bg-zinc-900/90 p-2 text-zinc-200 hover:bg-zinc-800"
                 >
-                  <ChevronLeft className="h-3.5 w-3.5" />
+                  <ChevronLeft className="h-5 w-5" />
                 </button>
                 <button
                   type="button"
                   onClick={() =>
-                    setLightboxIndex((lightboxIndex + 1) % lightboxSlides.length)
+                    openGalleryAt((lightbox.index! + 1) % GALLERY_PHOTOS.length)
                   }
-                  aria-label={t.lightbox.next}
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-zinc-800 text-zinc-200 hover:border-emerald-500/50 hover:text-emerald-300"
+                  aria-label="Next image"
+                  className="absolute right-3 top-1/2 z-10 -translate-y-1/2 rounded-lg bg-zinc-900/90 p-2 text-zinc-200 hover:bg-zinc-800"
                 >
-                  <ChevronRight className="h-3.5 w-3.5" />
+                  <ChevronRight className="h-5 w-5" />
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setLightboxIndex(null)}
-                  className="ml-1 inline-flex items-center gap-1 rounded-md border border-zinc-800 px-2.5 py-1 text-zinc-200 hover:border-emerald-500/50 hover:text-emerald-300"
-                >
-                  <X className="h-3.5 w-3.5" />
-                  {t.lightbox.close}
-                </button>
-              </div>
-            </div>
+              </>
+            )}
+
             <img
-              src={activeSlide.src}
-              alt={activeSlide.alt}
-              className="max-h-[75vh] w-full bg-black object-contain"
+              src={lightbox.src}
+              alt={lightbox.alt}
+              className="max-h-[80vh] w-full rounded-xl object-contain"
             />
+            {lightbox.caption && (
+              <p className="text-center text-xs text-zinc-300">
+                {lightbox.caption}
+              </p>
+            )}
           </div>
         </div>
       )}
