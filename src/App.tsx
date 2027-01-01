@@ -220,8 +220,24 @@ export function App() {
   }, [gearFilter])
 
   useEffect(() => {
-    document.documentElement.classList.toggle('dark', isDark)
-  }, [isDark])
+    const root = document.documentElement
+    root.classList.toggle('dark', isDark)
+    root.style.colorScheme = isDark ? 'dark' : 'light'
+
+    let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+    if (!meta) {
+      meta = document.createElement('meta')
+      meta.name = 'theme-color'
+      document.head.appendChild(meta)
+    }
+    meta.content = isDark ? '#09090b' : '#fafafa'
+
+    try {
+      window.localStorage.setItem('bb_theme', theme)
+    } catch {
+      // Ignorer si le stockage est bloqué
+    }
+  }, [isDark, theme])
 
   useEffect(() => {
     document.documentElement.lang = lang
@@ -231,14 +247,6 @@ export function App() {
       // Ignorer si le stockage est bloqué
     }
   }, [lang])
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem('bb_theme', theme)
-    } catch {
-      // Ignorer si le stockage est bloqué
-    }
-  }, [theme])
 
   useEffect(() => {
     return () => {
@@ -448,13 +456,13 @@ export function App() {
                 }`}
               >
                 <Sparkles className="h-3.5 w-3.5" />
-                {copy.heroBadge}
+                {resolveLocalized(SITE_CONFIG.location, lang) || copy.heroBadge}
               </div>
               <h1 className={`text-3xl font-semibold tracking-tight sm:text-4xl ${headingText}`}>
                 {SITE_CONFIG.domain}
               </h1>
               <p className={`max-w-xl text-sm sm:text-base ${mutedText}`}>
-                {SITE_CONFIG.tagline}
+                {resolveLocalized(SITE_CONFIG.tagline, lang)}
               </p>
             </div>
 

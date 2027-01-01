@@ -38,10 +38,16 @@ export interface MediaKitFormat {
 }
 
 export const SITE_CONFIG = {
-  domain: 'babybritania.com',
+  domain: '@baby.britania',
   handle: 'Baby Britania',
-  tagline: 'PC builds, desk setups & clean tech videos on TikTok.',
-  location: 'Tech & Setup Creator',
+  tagline: {
+    en: 'French tech & setup creator. Sharing my custom PC build, clean desk setups, and honest gear reviews on TikTok.',
+    fr: 'Créateur tech & setup français. Je partage mon PC custom, mon bureau et mes avis matos sur TikTok.',
+  } satisfies LocalizedText,
+  location: {
+    en: 'Tech & Setup Creator',
+    fr: 'Créateur Tech & Setup',
+  } satisfies LocalizedText,
   showClips: false,
   tiktok: {
     handle: '@baby.britania',
