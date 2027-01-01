@@ -48,6 +48,10 @@ export const SITE_CONFIG = {
     en: 'Tech & Setup Creator',
     fr: 'Créateur Tech & Setup',
   } satisfies LocalizedText,
+  setupNote: {
+    en: 'Last tweak (12/2026): tidied cable routing behind the PSU shroud.',
+    fr: 'Dernier ajustement (12/2026) : passages câbles repris derrière le cache alim.',
+  } satisfies LocalizedText,
   showClips: false,
   tiktok: {
     handle: '@baby.britania',
@@ -59,8 +63,8 @@ export const SITE_CONFIG = {
     src: '/setup.jpg' as string | null,
     alt: 'Baby Britania setup',
     caption: {
-      en: 'Main desk — full setup overview',
-      fr: 'Bureau principal — vue d’ensemble du setup',
+      en: 'Main desk — warm wood & black under the lightbar',
+      fr: 'Bureau principal — bois sombre & noir sous la lightbar',
     },
   },
   contactEmail: 'lecorroncevan@gmail.com',
@@ -100,8 +104,8 @@ export const GALLERY_PHOTOS: GalleryPhoto[] = [
     src: '/close-up-gear.jpg',
     alt: 'Close-up of the keyboard and mouse',
     caption: {
-      en: 'Peripherals — keyboard & mouse close-up',
-      fr: 'Périphériques — gros plan clavier & souris',
+      en: 'Desk cam angle — switch sound tests & keycap reflections',
+      fr: 'Angle cam — tests sonores des switches & reflets keycaps',
     },
   },
   {
@@ -109,8 +113,8 @@ export const GALLERY_PHOTOS: GalleryPhoto[] = [
     src: '/pc.jpg',
     alt: 'PC case interior close-up',
     caption: {
-      en: 'The rig — clean & quiet',
-      fr: 'Le PC — propre & silencieux',
+      en: 'Inside the A3 — airflow kept quiet on long edits',
+      fr: 'Dans le A3 — flux d’air tenu discret sur les longs montages',
     },
   },
   {
@@ -118,8 +122,8 @@ export const GALLERY_PHOTOS: GalleryPhoto[] = [
     src: '/screen.jpg',
     alt: 'Close-up of the AOC Q27G42ZE monitor',
     caption: {
-      en: 'The display — AOC Q27G42ZE',
-      fr: 'L’écran — AOC Q27G42ZE',
+      en: 'Color check — dialing contrast before exporting',
+      fr: 'Contrôle couleur — contraste calé avant export',
     },
   },
 ]
@@ -378,7 +382,7 @@ export const GEAR_ITEMS: GearItem[] = [
       fr: 'Éclairage d’angle vertical pour les vidéos.',
     },
     specCopy: 'Floor Lamp: Govee Floor Lamp',
-    url: 'https://www.amazon.fr/s?k=Govee+Floor+Lamp',
+    url: 'https://www.amazon.fr/s?k=Govee+Floor Lamp'.replace(' ', '+'),
     image: '/gear/govee-floor.jpg',
   },
   {

@@ -33,3 +33,12 @@
     font-family: var(--font-mono);
   }
 }
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
