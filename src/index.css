@@ -9,11 +9,17 @@
   html {
     scroll-behavior: smooth;
     font-family: var(--font-sans);
+    background-color: #fafafa;
+  }
+
+  html.dark {
+    background-color: #09090b;
   }
 
   body {
     margin: 0;
     font-family: var(--font-sans);
+    background-color: inherit;
   }
 
   h1,
