@@ -49,6 +49,13 @@ function resolveLocalized(
   return value[lang] || value.en
 }
 
+function assetUrl(src: string | undefined): string {
+  if (!src) return ''
+  if (/^(https?:)?\/\//i.test(src) || src.startsWith('data:')) return src
+  const base = import.meta.env.BASE_URL || '/'
+  return `${base.replace(/\/?$/, '/')}${src.replace(/^\/+/, '')}`
+}
+
 function GearPreview({
   item,
   broken,
@@ -60,10 +67,12 @@ function GearPreview({
   theme: Theme
   onError: () => void
 }) {
-  if (item.image && !broken) {
+  const imgSrc = assetUrl(item.image)
+
+  if (imgSrc && !broken) {
     return (
       <img
-        src={item.image}
+        src={imgSrc}
         alt={item.name}
         loading="lazy"
         onError={onError}
@@ -261,7 +270,7 @@ export function App() {
     const photo: GalleryPhoto = GALLERY_PHOTOS[index]
     if (!photo) return
     setLightbox({
-      src: photo.src,
+      src: assetUrl(photo.src),
       alt: photo.alt,
       caption: resolveLocalized(photo.caption, lang),
       index,
@@ -323,7 +332,7 @@ export function App() {
     }
   }
 
-  const heroSrc = SITE_CONFIG.heroImage.src
+  const heroSrc = assetUrl(SITE_CONFIG.heroImage.src)
 
   const surfaceCard = isDark
     ? 'border-zinc-800/80 bg-zinc-900/50'
@@ -502,41 +511,44 @@ export function App() {
           <div className="space-y-3">
             <h2 className={`text-sm font-medium ${mutedText}`}>{copy.galleryTitle}</h2>
             <div className="grid gap-4 sm:grid-cols-3">
-              {GALLERY_PHOTOS.map((photo, idx) => (
-                <figure
-                  key={photo.id}
-                  className={`overflow-hidden rounded-xl border ${surfaceCard}`}
-                >
-                  <button
-                    type="button"
-                    onClick={() => openGalleryAt(idx)}
-                    className="block w-full text-left"
+              {GALLERY_PHOTOS.map((photo, idx) => {
+                const photoSrc = assetUrl(photo.src)
+                return (
+                  <figure
+                    key={photo.id}
+                    className={`overflow-hidden rounded-xl border ${surfaceCard}`}
                   >
-                    {!brokenGallery[photo.id] ? (
-                      <img
-                        src={photo.src}
-                        alt={photo.alt}
-                        loading="lazy"
-                        onError={() =>
-                          setBrokenGallery((prev) => ({ ...prev, [photo.id]: true }))
-                        }
-                        className="aspect-video w-full object-cover transition duration-200 hover:scale-[1.02]"
-                      />
-                    ) : (
-                      <div
-                        className={`flex aspect-video w-full items-center justify-center text-xs ${mutedText} ${
-                          isDark ? 'bg-zinc-950' : 'bg-zinc-100'
-                        }`}
-                      >
-                        {photo.src}
-                      </div>
-                    )}
-                  </button>
-                  <figcaption className={`px-3 py-2 text-xs ${mutedText}`}>
-                    {resolveLocalized(photo.caption, lang)}
-                  </figcaption>
-                </figure>
-              ))}
+                    <button
+                      type="button"
+                      onClick={() => openGalleryAt(idx)}
+                      className="block w-full text-left"
+                    >
+                      {!brokenGallery[photo.id] ? (
+                        <img
+                          src={photoSrc}
+                          alt={photo.alt}
+                          loading="lazy"
+                          onError={() =>
+                            setBrokenGallery((prev) => ({ ...prev, [photo.id]: true }))
+                          }
+                          className="aspect-video w-full object-cover transition duration-200 hover:scale-[1.02]"
+                        />
+                      ) : (
+                        <div
+                          className={`flex aspect-video w-full items-center justify-center text-xs ${mutedText} ${
+                            isDark ? 'bg-zinc-950' : 'bg-zinc-100'
+                          }`}
+                        >
+                          {photo.src}
+                        </div>
+                      )}
+                    </button>
+                    <figcaption className={`px-3 py-2 text-xs ${mutedText}`}>
+                      {resolveLocalized(photo.caption, lang)}
+                    </figcaption>
+                  </figure>
+                )
+              })}
             </div>
           </div>
         </section>
