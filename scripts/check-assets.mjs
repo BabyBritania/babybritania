@@ -4,10 +4,17 @@ import path from 'node:path'
 const root = process.cwd()
 const publicDir = path.join(root, 'public')
 const siteFile = path.join(root, 'src', 'data', 'site.ts')
+const allowMissing = process.argv.includes('--allow-missing')
 
 const content = fs.readFileSync(siteFile, 'utf8')
+const showClips = /\bshowClips\s*:\s*true\b/.test(content)
+
 const matches = [...content.matchAll(/['"](\/[^'"]+\.(?:jpg|jpeg|png|webp|avif))['"]/gi)]
-const paths = [...new Set(matches.map((m) => m[1]))]
+let paths = [...new Set(matches.map((m) => m[1]))]
+
+if (!showClips) {
+  paths = paths.filter((p) => !/^\/clip-\d+\./i.test(p))
+}
 
 let missing = 0
 for (const assetPath of paths) {
@@ -20,6 +27,8 @@ for (const assetPath of paths) {
   }
 }
 
-if (missing > 0) {
+console.log(`Checked ${paths.length} assets · ${missing} missing`)
+
+if (missing > 0 && !allowMissing) {
   process.exitCode = 1
 }

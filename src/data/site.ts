@@ -42,6 +42,7 @@ export const SITE_CONFIG = {
   handle: 'Baby Britania',
   tagline: 'PC builds, desk setups & clean tech videos on TikTok.',
   location: 'Tech & Setup Creator',
+  showClips: false,
   tiktok: {
     handle: '@baby.britania',
     url: 'https://www.tiktok.com/@baby.britania',

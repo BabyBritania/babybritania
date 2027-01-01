@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import {
   Check,
   ChevronLeft,
@@ -32,6 +32,12 @@ interface LightboxState {
   alt: string
   caption?: string
   index?: number
+}
+
+interface CopyFeedback {
+  scope: 'all' | 'item'
+  itemId?: string
+  ok: boolean
 }
 
 function resolveLocalized(
@@ -102,12 +108,13 @@ export function App() {
   })
 
   const [gearFilter, setGearFilter] = useState<'pc' | 'peripherals'>('pc')
-  const [copiedId, setCopiedId] = useState<string | null>(null)
-  const [copiedAll, setCopiedAll] = useState(false)
+  const [copyFeedback, setCopyFeedback] = useState<CopyFeedback | null>(null)
   const [lightbox, setLightbox] = useState<LightboxState | null>(null)
   const [brokenGearImages, setBrokenGearImages] = useState<Record<string, boolean>>({})
   const [heroBroken, setHeroBroken] = useState(false)
   const [brokenGallery, setBrokenGallery] = useState<Record<string, boolean>>({})
+
+  const copyTimerRef = useRef<number | null>(null)
 
   // Contact / sponsor form state
   const [name, setName] = useState('')
@@ -136,6 +143,7 @@ export function App() {
             filterPeripherals: 'Périphériques',
             copyAll: 'Copier la liste',
             copied: 'Copié',
+            copyFailed: 'Copie impossible',
             copySpec: 'Copier',
             openLink: 'Lien',
             clipsTitle: 'Clips TikTok',
@@ -154,6 +162,8 @@ export function App() {
             dailyBadge: 'Quotidien',
             themeToLight: 'Mode clair',
             themeToDark: 'Mode sombre',
+            footerDisclaimer: 'Setup financé perso — aucun placement payant dans la liste.',
+            backToTop: 'Haut de page',
           }
         : {
             navSetup: 'Setup',
@@ -171,6 +181,7 @@ export function App() {
             filterPeripherals: 'Peripherals',
             copyAll: 'Copy list',
             copied: 'Copied',
+            copyFailed: 'Copy failed',
             copySpec: 'Copy',
             openLink: 'Link',
             clipsTitle: 'TikTok clips',
@@ -189,6 +200,8 @@ export function App() {
             dailyBadge: 'Daily',
             themeToLight: 'Light mode',
             themeToDark: 'Dark mode',
+            footerDisclaimer: 'Self-funded setup — no paid placements in the gear list.',
+            backToTop: 'Back to top',
           },
     [lang],
   )
@@ -202,6 +215,7 @@ export function App() {
   }, [isDark])
 
   useEffect(() => {
+    document.documentElement.lang = lang
     try {
       window.localStorage.setItem('bb_lang', lang)
     } catch {
@@ -216,6 +230,14 @@ export function App() {
       // Ignorer si le stockage est bloqué
     }
   }, [theme])
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current)
+      }
+    }
+  }, [])
 
   useEffect(() => {
     if (!lightbox) return
@@ -233,7 +255,7 @@ export function App() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  })
+  }, [lightbox, lang])
 
   function openGalleryAt(index: number) {
     const photo: GalleryPhoto = GALLERY_PHOTOS[index]
@@ -246,28 +268,39 @@ export function App() {
     })
   }
 
-  async function handleCopyItem(item: GearItem) {
-    const text = item.specCopy || `${item.slot}: ${item.name}`
+  function scheduleCopyReset() {
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current)
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopyFeedback(null)
+    }, 1800)
+  }
+
+  async function writeClipboard(text: string): Promise<boolean> {
+    if (!navigator.clipboard?.writeText) return false
     try {
       await navigator.clipboard.writeText(text)
-      setCopiedId(item.id)
-      window.setTimeout(() => setCopiedId(null), 1500)
+      return true
     } catch {
-      // Fallback silencieux si le presse-papier est bloqué
+      return false
     }
+  }
+
+  async function handleCopyItem(item: GearItem) {
+    const text = item.specCopy || `${item.slot}: ${item.name}`
+    const ok = await writeClipboard(text)
+    setCopyFeedback({ scope: 'item', itemId: item.id, ok })
+    scheduleCopyReset()
   }
 
   async function handleCopyAll() {
     const lines = filteredGear
       .map((item) => item.specCopy || `${item.slot}: ${item.name}`)
       .join('\n')
-    try {
-      await navigator.clipboard.writeText(lines)
-      setCopiedAll(true)
-      window.setTimeout(() => setCopiedAll(false), 1800)
-    } catch {
-      // Fallback silencieux
-    }
+    const ok = await writeClipboard(lines)
+    setCopyFeedback({ scope: 'all', ok })
+    scheduleCopyReset()
   }
 
   async function handleSubmit(e: FormEvent) {
@@ -310,6 +343,8 @@ export function App() {
     ? 'border-zinc-800 bg-zinc-950 text-white focus:border-zinc-600'
     : 'border-zinc-300 bg-zinc-50 text-zinc-950 focus:border-zinc-500'
 
+  const allFeedback = copyFeedback?.scope === 'all' ? copyFeedback : null
+
   return (
     <div
       className={`min-h-screen antialiased transition-colors duration-200 ${
@@ -327,8 +362,21 @@ export function App() {
         }`}
       >
         <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3.5">
-          <a href="#top" className={`font-semibold tracking-tight ${headingText}`}>
-            {SITE_CONFIG.handle}
+          <a
+            href="#top"
+            className={`inline-flex items-center gap-2 font-semibold tracking-tight ${headingText}`}
+          >
+            <span
+              aria-hidden="true"
+              className={`flex h-6 w-6 items-center justify-center rounded-md border font-mono text-[10px] font-bold ${
+                isDark
+                  ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-400'
+                  : 'border-emerald-600/30 bg-emerald-50 text-emerald-700'
+              }`}
+            >
+              BB
+            </span>
+            <span>{SITE_CONFIG.handle}</span>
           </a>
 
           <nav className={`hidden items-center gap-6 text-sm md:flex ${mutedText}`}>
@@ -338,9 +386,11 @@ export function App() {
             <a href="#gear" className={isDark ? 'hover:text-white' : 'hover:text-zinc-950'}>
               {copy.navGear}
             </a>
-            <a href="#clips" className={isDark ? 'hover:text-white' : 'hover:text-zinc-950'}>
-              {copy.navClips}
-            </a>
+            {SITE_CONFIG.showClips && (
+              <a href="#clips" className={isDark ? 'hover:text-white' : 'hover:text-zinc-950'}>
+                {copy.navClips}
+              </a>
+            )}
             <a href="#kit" className={isDark ? 'hover:text-white' : 'hover:text-zinc-950'}>
               {copy.navKit}
             </a>
@@ -509,6 +559,7 @@ export function App() {
                   <button
                     key={filter}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => setGearFilter(filter)}
                     className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
                       active ? primaryBtn : `border ${subtleBtn}`
@@ -524,11 +575,18 @@ export function App() {
                 onClick={handleCopyAll}
                 className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium ${subtleBtn}`}
               >
-                {copiedAll ? (
-                  <>
-                    <Check className="h-3.5 w-3.5 text-emerald-500" />
-                    {copy.copied}
-                  </>
+                {allFeedback ? (
+                  allFeedback.ok ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-emerald-500" />
+                      {copy.copied}
+                    </>
+                  ) : (
+                    <>
+                      <X className="h-3.5 w-3.5 text-rose-500" />
+                      {copy.copyFailed}
+                    </>
+                  )
                 ) : (
                   <>
                     <Copy className="h-3.5 w-3.5" />
@@ -540,143 +598,158 @@ export function App() {
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
-            {filteredGear.map((item) => (
-              <div
-                key={item.id}
-                className={`flex flex-col justify-between gap-3 rounded-xl border p-4 ${surfaceCard}`}
-              >
-                <div className="flex items-start gap-3">
-                  <GearPreview
-                    item={item}
-                    broken={Boolean(brokenGearImages[item.id])}
-                    theme={theme}
-                    onError={() =>
-                      setBrokenGearImages((prev) => ({ ...prev, [item.id]: true }))
-                    }
-                  />
+            {filteredGear.map((item) => {
+              const itemFeedback =
+                copyFeedback?.scope === 'item' && copyFeedback.itemId === item.id
+                  ? copyFeedback
+                  : null
+              return (
+                <div
+                  key={item.id}
+                  className={`flex flex-col justify-between gap-3 rounded-xl border p-4 ${surfaceCard}`}
+                >
+                  <div className="flex items-start gap-3">
+                    <GearPreview
+                      item={item}
+                      broken={Boolean(brokenGearImages[item.id])}
+                      theme={theme}
+                      onError={() =>
+                        setBrokenGearImages((prev) => ({ ...prev, [item.id]: true }))
+                      }
+                    />
 
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-500">
-                        {item.slot}
-                      </span>
-                      {item.badge === 'Daily' && (
-                        <span
-                          className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${
-                            isDark
-                              ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-                              : 'border-emerald-600/25 bg-emerald-50 text-emerald-700'
-                          }`}
-                        >
-                          {copy.dailyBadge}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-500">
+                          {item.slot}
                         </span>
-                      )}
-                      {item.badge && item.badge !== 'Daily' && (
-                        <span
-                          className={`rounded-full border px-2 py-0.5 text-[10px] ${
-                            isDark
-                              ? 'border-zinc-700 bg-zinc-800 text-zinc-300'
-                              : 'border-zinc-200 bg-zinc-100 text-zinc-700'
-                          }`}
-                        >
-                          {item.badge}
-                        </span>
+                        {item.badge === 'Daily' && (
+                          <span
+                            className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${
+                              isDark
+                                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                                : 'border-emerald-600/25 bg-emerald-50 text-emerald-700'
+                            }`}
+                          >
+                            {copy.dailyBadge}
+                          </span>
+                        )}
+                        {item.badge && item.badge !== 'Daily' && (
+                          <span
+                            className={`rounded-full border px-2 py-0.5 text-[10px] ${
+                              isDark
+                                ? 'border-zinc-700 bg-zinc-800 text-zinc-300'
+                                : 'border-zinc-200 bg-zinc-100 text-zinc-700'
+                            }`}
+                          >
+                            {item.badge}
+                          </span>
+                        )}
+                      </div>
+                      <h3 className={`mt-0.5 font-medium ${headingText}`}>{item.name}</h3>
+                      {item.note && (
+                        <p className={`mt-1 text-xs ${mutedText}`}>
+                          {resolveLocalized(item.note, lang)}
+                        </p>
                       )}
                     </div>
-                    <h3 className={`mt-0.5 font-medium ${headingText}`}>{item.name}</h3>
-                    {item.note && (
-                      <p className={`mt-1 text-xs ${mutedText}`}>
-                        {resolveLocalized(item.note, lang)}
-                      </p>
-                    )}
+                  </div>
+
+                  <div
+                    className={`flex items-center justify-end gap-2 border-t pt-2.5 ${
+                      isDark ? 'border-zinc-800/60' : 'border-zinc-200/80'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleCopyItem(item)}
+                      className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs ${miniBtn}`}
+                    >
+                      {itemFeedback ? (
+                        itemFeedback.ok ? (
+                          <>
+                            <Check className="h-3 w-3 text-emerald-500" />
+                            {copy.copied}
+                          </>
+                        ) : (
+                          <>
+                            <X className="h-3 w-3 text-rose-500" />
+                            {copy.copyFailed}
+                          </>
+                        )
+                      ) : (
+                        <>
+                          <Copy className="h-3 w-3" />
+                          {copy.copySpec}
+                        </>
+                      )}
+                    </button>
+
+                    <a
+                      href={item.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs ${miniBtn}`}
+                    >
+                      {copy.openLink}
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
                   </div>
                 </div>
-
-                <div
-                  className={`flex items-center justify-end gap-2 border-t pt-2.5 ${
-                    isDark ? 'border-zinc-800/60' : 'border-zinc-200/80'
-                  }`}
-                >
-                  <button
-                    type="button"
-                    onClick={() => handleCopyItem(item)}
-                    className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs ${miniBtn}`}
-                  >
-                    {copiedId === item.id ? (
-                      <>
-                        <Check className="h-3 w-3 text-emerald-500" />
-                        {copy.copied}
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="h-3 w-3" />
-                        {copy.copySpec}
-                      </>
-                    )}
-                  </button>
-
-                  <a
-                    href={item.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs ${miniBtn}`}
-                  >
-                    {copy.openLink}
-                    <ExternalLink className="h-3 w-3" />
-                  </a>
-                </div>
-              </div>
-            ))}
+              )
+            })}
           </div>
         </section>
 
         {/* TikTok Clips */}
-        <section id="clips" className="space-y-4">
-          <div>
-            <h2 className={`text-2xl font-semibold tracking-tight ${headingText}`}>
-              {copy.clipsTitle}
-            </h2>
-            <p className={`text-sm ${mutedText}`}>{copy.clipsSubtitle}</p>
-          </div>
+        {SITE_CONFIG.showClips && (
+          <section id="clips" className="space-y-4">
+            <div>
+              <h2 className={`text-2xl font-semibold tracking-tight ${headingText}`}>
+                {copy.clipsTitle}
+              </h2>
+              <p className={`text-sm ${mutedText}`}>{copy.clipsSubtitle}</p>
+            </div>
 
-          <div className="grid gap-4 sm:grid-cols-3">
-            {TIKTOK_CLIPS.map((clip) => (
-              <a
-                key={clip.id}
-                href={clip.url}
-                target="_blank"
-                rel="noreferrer"
-                className={`group flex flex-col justify-between rounded-xl border p-4 ${surfaceCard} ${
-                  isDark ? 'hover:border-zinc-700' : 'hover:border-zinc-300'
-                }`}
-              >
-                <div className="space-y-2">
-                  <div className={`flex items-center justify-between text-xs ${mutedText}`}>
-                    <span
-                      className={`rounded px-2 py-0.5 ${
-                        isDark ? 'bg-zinc-800 text-zinc-200' : 'bg-zinc-100 text-zinc-800'
+            <div className="grid gap-4 sm:grid-cols-3">
+              {TIKTOK_CLIPS.map((clip) => (
+                <a
+                  key={clip.id}
+                  href={clip.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={`group flex flex-col justify-between rounded-xl border p-4 ${surfaceCard} ${
+                    isDark ? 'hover:border-zinc-700' : 'hover:border-zinc-300'
+                  }`}
+                >
+                  <div className="space-y-2">
+                    <div className={`flex items-center justify-between text-xs ${mutedText}`}>
+                      <span
+                        className={`rounded px-2 py-0.5 ${
+                          isDark ? 'bg-zinc-800 text-zinc-200' : 'bg-zinc-100 text-zinc-800'
+                        }`}
+                      >
+                        {clip.tag}
+                      </span>
+                      <span className="font-mono">{clip.duration}</span>
+                    </div>
+                    <h3
+                      className={`font-medium ${headingText} ${
+                        isDark ? 'group-hover:text-emerald-300' : 'group-hover:text-emerald-700'
                       }`}
                     >
-                      {clip.tag}
-                    </span>
-                    <span className="font-mono">{clip.duration}</span>
+                      {clip.title}
+                    </h3>
                   </div>
-                  <h3
-                    className={`font-medium ${headingText} ${
-                      isDark ? 'group-hover:text-emerald-300' : 'group-hover:text-emerald-700'
-                    }`}
-                  >
-                    {clip.title}
-                  </h3>
-                </div>
-                <div className={`mt-4 inline-flex items-center gap-1 text-xs ${mutedText}`}>
-                  {SITE_CONFIG.tiktok.handle}
-                  <ExternalLink className="h-3 w-3" />
-                </div>
-              </a>
-            ))}
-          </div>
-        </section>
+                  <div className={`mt-4 inline-flex items-center gap-1 text-xs ${mutedText}`}>
+                    {SITE_CONFIG.tiktok.handle}
+                    <ExternalLink className="h-3 w-3" />
+                  </div>
+                </a>
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* Media Kit */}
         <section id="kit" className="space-y-4">
@@ -784,6 +857,33 @@ export function App() {
           </form>
         </section>
       </main>
+
+      {/* Footer */}
+      <footer
+        className={`border-t ${
+          isDark ? 'border-zinc-900 text-zinc-500' : 'border-zinc-200 text-zinc-500'
+        }`}
+      >
+        <div className="mx-auto flex max-w-5xl flex-col justify-between gap-2 px-4 py-6 text-xs sm:flex-row sm:items-center">
+          <p>{copy.footerDisclaimer}</p>
+          <div className="flex items-center gap-4">
+            <a
+              href={SITE_CONFIG.tiktok.url}
+              target="_blank"
+              rel="noreferrer"
+              className={isDark ? 'hover:text-zinc-300' : 'hover:text-zinc-800'}
+            >
+              {SITE_CONFIG.tiktok.handle}
+            </a>
+            <a
+              href="#top"
+              className={isDark ? 'hover:text-zinc-300' : 'hover:text-zinc-800'}
+            >
+              {copy.backToTop}
+            </a>
+          </div>
+        </div>
+      </footer>
 
       {/* Lightbox */}
       {lightbox && (
