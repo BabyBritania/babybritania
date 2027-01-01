@@ -209,7 +209,7 @@ export function App() {
             dailyBadge: 'Daily',
             themeToLight: 'Light mode',
             themeToDark: 'Dark mode',
-            footerDisclaimer: 'Self-funded setup — no paid placements in the gear list.',
+            footerDisclaimer: 'Self-funded setup',
             backToTop: 'Back to top',
           },
     [lang],
