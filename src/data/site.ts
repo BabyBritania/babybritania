@@ -60,7 +60,7 @@ export const SITE_CONFIG = {
     lastUpdated: '2026-12',
   },
   heroImage: {
-    src: '/setup.jpg' as string | null,
+    src: '/setup.webp' as string | null,
     alt: 'Baby Britania setup',
     caption: {
       en: 'Main desk — warm wood & black under the lightbar',
@@ -101,7 +101,7 @@ export const MEDIA_KIT_FORMATS: MediaKitFormat[] = [
 export const GALLERY_PHOTOS: GalleryPhoto[] = [
   {
     id: 'wide',
-    src: '/close-up-gear.jpg',
+    src: '/close-up-gear.webp',
     alt: 'Close-up of the keyboard and mouse',
     caption: {
       en: 'Desk cam angle — switch sound tests & keycap reflections',
@@ -110,7 +110,7 @@ export const GALLERY_PHOTOS: GalleryPhoto[] = [
   },
   {
     id: 'rig',
-    src: '/pc.jpg',
+    src: '/pc.webp',
     alt: 'PC case interior close-up',
     caption: {
       en: 'Inside the A3 — airflow kept quiet on long edits',
@@ -119,7 +119,7 @@ export const GALLERY_PHOTOS: GalleryPhoto[] = [
   },
   {
     id: 'peripherals',
-    src: '/screen.jpg',
+    src: '/screen.webp',
     alt: 'Close-up of the AOC Q27G42ZE monitor',
     caption: {
       en: 'Color check — dialing contrast before exporting',
@@ -135,7 +135,7 @@ export const TIKTOK_CLIPS: TikTokClip[] = [
     tag: 'PC Build',
     duration: '0:54',
     url: 'https://www.tiktok.com/@baby.britania',
-    thumbnail: '/clip-1.jpg',
+    thumbnail: '/clip-1.webp',
   },
   {
     id: 'clip-2',
@@ -143,7 +143,7 @@ export const TIKTOK_CLIPS: TikTokClip[] = [
     tag: 'Desk Tour',
     duration: '0:41',
     url: 'https://www.tiktok.com/@baby.britania',
-    thumbnail: '/clip-2.jpg',
+    thumbnail: '/clip-2.webp',
   },
   {
     id: 'clip-3',
@@ -151,7 +151,7 @@ export const TIKTOK_CLIPS: TikTokClip[] = [
     tag: 'Review',
     duration: '0:28',
     url: 'https://www.tiktok.com/@baby.britania',
-    thumbnail: '/clip-3.jpg',
+    thumbnail: '/clip-3.webp',
   },
 ]
 
@@ -169,7 +169,7 @@ export const GEAR_ITEMS: GearItem[] = [
     badge: 'Daily',
     specCopy: 'CPU: AMD Ryzen 7 5700X (8-Core)',
     url: 'https://www.amazon.fr/s?k=AMD+Ryzen+7+5700X',
-    image: '/gear/cpu-5700x.jpg',
+    image: '/gear/cpu-5700x.webp',
   },
   {
     id: 'gpu',
@@ -183,7 +183,7 @@ export const GEAR_ITEMS: GearItem[] = [
     badge: 'Daily',
     specCopy: 'GPU: AMD Radeon RX 9060 XT 16GB VRAM',
     url: 'https://www.amazon.fr/s?k=AMD+Radeon+RX+9060+XT+16GB',
-    image: '/gear/gpu-9060xt.jpg',
+    image: '/gear/gpu-9060xt.webp',
   },
   {
     id: 'motherboard',
@@ -196,7 +196,7 @@ export const GEAR_ITEMS: GearItem[] = [
     },
     specCopy: 'Motherboard: MSI B550M PRO-VDH',
     url: 'https://www.amazon.fr/s?k=MSI+B550M+PRO-VDH',
-    image: '/gear/mobo-b550m.jpg',
+    image: '/gear/mobo-b550m.webp',
   },
   {
     id: 'ram',
@@ -209,7 +209,7 @@ export const GEAR_ITEMS: GearItem[] = [
     },
     specCopy: 'RAM: 16GB DDR4 Corsair Vengeance',
     url: 'https://www.amazon.fr/s?k=Corsair+Vengeance+16GB+DDR4',
-    image: '/gear/ram-corsair.jpg',
+    image: '/gear/ram-corsair.webp',
   },
   {
     id: 'storage',
@@ -222,7 +222,7 @@ export const GEAR_ITEMS: GearItem[] = [
     },
     specCopy: 'Storage: 1TB Kingston NVMe SSD',
     url: 'https://www.amazon.fr/s?k=Kingston+1TB+NVMe+SSD',
-    image: '/gear/ssd-kingston.jpg',
+    image: '/gear/ssd-kingston.webp',
   },
   {
     id: 'cooler',
@@ -235,7 +235,7 @@ export const GEAR_ITEMS: GearItem[] = [
     },
     specCopy: 'Cooler: Thermalright Assassin X 120 R SE Plus',
     url: 'https://www.amazon.fr/s?k=Thermalright+Assassin+X+120+R+SE+Plus',
-    image: '/gear/cooler-assassin.jpg',
+    image: '/gear/cooler-assassin.webp',
   },
   {
     id: 'psu',
@@ -248,7 +248,7 @@ export const GEAR_ITEMS: GearItem[] = [
     },
     specCopy: 'PSU: Corsair RM750e 750W',
     url: 'https://www.amazon.fr/s?k=Corsair+RM750e',
-    image: '/gear/psu-rm750e.jpg',
+    image: '/gear/psu-rm750e.webp',
   },
   {
     id: 'case',
@@ -261,7 +261,7 @@ export const GEAR_ITEMS: GearItem[] = [
     },
     specCopy: 'Case: Lian Li A3-mATX Wood Edition (Black)',
     url: 'https://www.amazon.fr/s?k=Lian+Li+A3+mATX+Wood+Black',
-    image: '/gear/case-lian-li-a3.jpg',
+    image: '/gear/case-lian-li-a3.webp',
   },
 
   // External Peripherals & Desk
@@ -277,7 +277,7 @@ export const GEAR_ITEMS: GearItem[] = [
     badge: 'Daily',
     specCopy: 'Monitor: AOC Q27G42ZE',
     url: 'https://www.amazon.fr/s?k=AOC+Q27G42ZE',
-    image: '/gear/monitor-aoc.jpg',
+    image: '/gear/monitor-aoc.webp',
   },
   {
     id: 'laptop',
@@ -291,7 +291,7 @@ export const GEAR_ITEMS: GearItem[] = [
     badge: 'Daily',
     specCopy: 'Laptop: MacBook Air M4 16GB',
     url: 'https://www.amazon.fr/s?k=MacBook+Air+M4+16Go',
-    image: '/gear/macbook-m4.jpg',
+    image: '/gear/macbook-m4.webp',
   },
   {
     id: 'keyboard',
@@ -305,7 +305,7 @@ export const GEAR_ITEMS: GearItem[] = [
     badge: 'Daily',
     specCopy: 'Keyboard: Royal Kludge M70',
     url: 'https://www.amazon.fr/s?k=Royal+Kludge+M70',
-    image: '/gear/rk-m70.jpg',
+    image: '/gear/rk-m70.webp',
   },
   {
     id: 'mouse',
@@ -318,7 +318,7 @@ export const GEAR_ITEMS: GearItem[] = [
     },
     specCopy: 'Mouse: Keychron M3',
     url: 'https://www.amazon.fr/s?k=Keychron+M3',
-    image: '/gear/keychron-m3.jpg',
+    image: '/gear/keychron-m3.webp',
   },
   {
     id: 'headset',
@@ -331,7 +331,7 @@ export const GEAR_ITEMS: GearItem[] = [
     },
     specCopy: 'Headset: SteelSeries Arctis Nova 5 Wireless',
     url: 'https://www.amazon.fr/s?k=SteelSeries+Arctis+Nova+5+Wireless',
-    image: '/gear/arctis-nova5.jpg',
+    image: '/gear/arctis-nova5.webp',
   },
   {
     id: 'audio-interface',
@@ -344,7 +344,7 @@ export const GEAR_ITEMS: GearItem[] = [
     },
     specCopy: 'Audio Interface: Focusrite Scarlett 2i2',
     url: 'https://www.amazon.fr/s?k=Focusrite+Scarlett+2i2',
-    image: '/gear/scarlett-2i2.jpg',
+    image: '/gear/scarlett-2i2.webp',
   },
   {
     id: 'lightbar',
@@ -357,7 +357,7 @@ export const GEAR_ITEMS: GearItem[] = [
     },
     specCopy: 'Monitor Light: Quntis Lightbar',
     url: 'https://www.amazon.fr/s?k=Quntis+Lightbar',
-    image: '/gear/quntis-lightbar.jpg',
+    image: '/gear/quntis-lightbar.webp',
   },
   {
     id: 'led-strip',
@@ -370,7 +370,7 @@ export const GEAR_ITEMS: GearItem[] = [
     },
     specCopy: 'Desk Lighting: Govee LED Strip',
     url: 'https://www.amazon.fr/s?k=Govee+LED+Strip',
-    image: '/gear/govee-strip.jpg',
+    image: '/gear/govee-strip.webp',
   },
   {
     id: 'floor-lamp',
@@ -382,8 +382,8 @@ export const GEAR_ITEMS: GearItem[] = [
       fr: 'Éclairage d’angle vertical pour les vidéos.',
     },
     specCopy: 'Floor Lamp: Govee Floor Lamp',
-    url: 'https://www.amazon.fr/s?k=Govee+Floor Lamp'.replace(' ', '+'),
-    image: '/gear/govee-floor.jpg',
+    url: 'https://www.amazon.fr/s?k=Govee+Floor+Lamp',
+    image: '/gear/govee-floor.webp',
   },
   {
     id: 'key-light',
@@ -396,7 +396,7 @@ export const GEAR_ITEMS: GearItem[] = [
     },
     specCopy: 'Video Light: Ulanzi K20',
     url: 'https://www.amazon.fr/s?k=Ulanzi+K20',
-    image: '/gear/ulanzi-k20.jpg',
+    image: '/gear/ulanzi-k20.webp',
   },
   {
     id: 'drawers',
@@ -409,7 +409,7 @@ export const GEAR_ITEMS: GearItem[] = [
     },
     specCopy: 'Desk Drawers: IKEA Alex',
     url: 'https://www.ikea.com/fr/fr/search/?q=ALEX',
-    image: '/gear/ikea-alex.jpg',
+    image: '/gear/ikea-alex.webp',
   },
   {
     id: 'countertop',
@@ -422,6 +422,6 @@ export const GEAR_ITEMS: GearItem[] = [
     },
     specCopy: 'Desk Top: IKEA Ekbacken',
     url: 'https://www.ikea.com/fr/fr/search/?q=EKBACKEN',
-    image: '/gear/ikea-ekbacken.jpg',
+    image: '/gear/ikea-ekbacken.webp',
   },
 ]

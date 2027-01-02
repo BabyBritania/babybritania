@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from 'react'
 import {
   Check,
   ChevronLeft,
@@ -66,6 +73,73 @@ function assetUrl(src: string | null | undefined): string {
   return `${base.replace(/\/?$/, '/')}${src.replace(/^\/+/, '')}`
 }
 
+function Reveal({
+  children,
+  delayMs = 0,
+  disabled = false,
+  className = '',
+}: {
+  children: ReactNode
+  delayMs?: number
+  disabled?: boolean
+  className?: string
+}) {
+  const ref = useRef<HTMLDivElement | null>(null)
+  const [visible, setVisible] = useState(disabled)
+
+  useEffect(() => {
+    if (disabled) {
+      setVisible(true)
+      return
+    }
+
+    const node = ref.current
+    if (!node || typeof IntersectionObserver === 'undefined') {
+      setVisible(true)
+      return
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            setVisible(true)
+            observer.disconnect()
+            break
+          }
+        }
+      },
+      {
+        rootMargin: '0px 0px -6% 0px',
+        threshold: 0.08,
+      },
+    )
+
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [disabled])
+
+  return (
+    <div
+      ref={ref}
+      style={
+        disabled || delayMs === 0
+          ? undefined
+          : { transitionDelay: `${delayMs}ms` }
+      }
+      className={`${className} ${
+        disabled
+          ? 'opacity-100 translate-y-0'
+          : visible
+            ? 'opacity-100 translate-y-0 motion-safe:transition-[opacity,transform] motion-safe:duration-500 motion-safe:ease-out'
+            : 'opacity-0 translate-y-3.5 motion-safe:transition-[opacity,transform] motion-safe:duration-500 motion-safe:ease-out'
+      }`}
+    >
+      {children}
+    </div>
+  )
+}
+
 function GearPreview({
   item,
   broken,
@@ -128,6 +202,7 @@ export function App() {
 
   const [gearFilter, setGearFilter] = useState<'pc' | 'peripherals'>('pc')
   const [copyFeedback, setCopyFeedback] = useState<CopyFeedback | null>(null)
+  const [emailCopyStatus, setEmailCopyStatus] = useState<'idle' | 'ok' | 'error'>('idle')
   const [lightbox, setLightbox] = useState<LightboxState | null>(null)
   const [brokenGearImages, setBrokenGearImages] = useState<Record<string, boolean>>({})
   const [brokenSlides, setBrokenSlides] = useState<Record<string, boolean>>({})
@@ -138,6 +213,7 @@ export function App() {
   const [activeSection, setActiveSection] = useState<SectionId>('setup')
 
   const copyTimerRef = useRef<number | null>(null)
+  const emailTimerRef = useRef<number | null>(null)
 
   // Contact / sponsor form state
   const [name, setName] = useState('')
@@ -197,6 +273,9 @@ export function App() {
             kitSubtitle: 'Collaborations et intégrations adaptées au format vertical.',
             contactTitle: 'Contact & collabs',
             contactSubtitle: 'Une marque, un test ou une question sur le setup.',
+            copyEmail: 'Copier l’mail',
+            emailCopied: 'Mail copié',
+            emailCopyFailed: 'Copie impossible',
             labelName: 'Nom / Marque',
             labelEmail: 'Email',
             labelBrief: 'Message',
@@ -236,6 +315,9 @@ export function App() {
             kitSubtitle: 'Clean integrations built for short-form video.',
             contactTitle: 'Contact & collabs',
             contactSubtitle: 'Brand inquiries, reviews, or setup questions.',
+            copyEmail: 'Copy email',
+            emailCopied: 'Email copied',
+            emailCopyFailed: 'Copy failed',
             labelName: 'Name / Brand',
             labelEmail: 'Email',
             labelBrief: 'Brief',
@@ -364,6 +446,9 @@ export function App() {
       if (copyTimerRef.current !== null) {
         window.clearTimeout(copyTimerRef.current)
       }
+      if (emailTimerRef.current !== null) {
+        window.clearTimeout(emailTimerRef.current)
+      }
     }
   }, [])
 
@@ -436,6 +521,17 @@ export function App() {
     scheduleCopyReset()
   }
 
+  async function handleCopyEmail() {
+    const ok = await writeClipboard(SITE_CONFIG.contactEmail)
+    setEmailCopyStatus(ok ? 'ok' : 'error')
+    if (emailTimerRef.current !== null) {
+      window.clearTimeout(emailTimerRef.current)
+    }
+    emailTimerRef.current = window.setTimeout(() => {
+      setEmailCopyStatus('idle')
+    }, 1800)
+  }
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
     if (!SITE_CONFIG.formspreeId) return
@@ -459,8 +555,8 @@ export function App() {
   const currentSlide = heroSlides[activeSlide] ?? heroSlides[0]
 
   const surfaceCard = isDark
-    ? 'border-zinc-800/80 bg-zinc-900/50'
-    : 'border-zinc-200 bg-white shadow-xs'
+    ? 'border-zinc-800/80 bg-zinc-900/60 backdrop-blur-xs'
+    : 'border-zinc-200 bg-white/85 shadow-xs backdrop-blur-xs'
   const mutedText = isDark ? 'text-zinc-400' : 'text-zinc-600'
   const headingText = isDark ? 'text-white' : 'text-zinc-950'
   const sectionDivider = isDark ? 'border-zinc-900' : 'border-zinc-200/80'
@@ -489,12 +585,42 @@ export function App() {
 
   return (
     <div
-      className={`min-h-screen antialiased motion-safe:transition-colors motion-safe:duration-200 ${
+      className={`relative min-h-screen overflow-x-clip antialiased motion-safe:transition-colors motion-safe:duration-200 ${
         isDark
           ? 'bg-zinc-950 text-zinc-100 selection:bg-emerald-500/20 selection:text-emerald-200'
-          : 'bg-zinc-50 text-zinc-900 selection:bg-emerald-500/20 selection:text-emerald-950'
+          : 'bg-zinc-50 text-zinc-900 selection:bg-emerald-500/20 selection:text-zinc-950'
       }`}
     >
+      {/* Ambient background: soft emerald glow + subtle wood/amber hint + faded dot grid */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+      >
+        <div
+          className={`absolute -top-36 left-1/2 h-[420px] w-[780px] -translate-x-1/2 rounded-full blur-3xl ${
+            isDark ? 'bg-emerald-500/[0.08]' : 'bg-emerald-500/[0.09]'
+          }`}
+        />
+        <div
+          className={`absolute bottom-12 right-[-120px] h-[340px] w-[520px] rounded-full blur-3xl ${
+            isDark ? 'bg-amber-500/[0.05]' : 'bg-amber-500/[0.07]'
+          }`}
+        />
+        <div
+          className="absolute inset-0 opacity-100"
+          style={{
+            backgroundImage: isDark
+              ? 'radial-gradient(rgba(161, 161, 170, 0.14) 1px, transparent 1px)'
+              : 'radial-gradient(rgba(24, 24, 27, 0.09) 1px, transparent 1px)',
+            backgroundSize: '24px 24px',
+            maskImage:
+              'radial-gradient(ellipse 80% 65% at 50% 18%, #000 18%, transparent 82%)',
+            WebkitMaskImage:
+              'radial-gradient(ellipse 80% 65% at 50% 18%, #000 18%, transparent 82%)',
+          }}
+        />
+      </div>
+
       {/* Header */}
       <header
         className={`sticky top-0 z-40 border-b backdrop-blur ${
@@ -587,7 +713,7 @@ export function App() {
         </div>
       </header>
 
-      <main id="top" className="mx-auto max-w-5xl space-y-20 px-4 py-12">
+      <main id="top" className="relative z-10 mx-auto max-w-5xl space-y-20 px-4 py-12">
         {/* Hero & Setup */}
         <section id="setup" className="scroll-mt-24 space-y-6">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
@@ -732,47 +858,48 @@ export function App() {
                 const isSelectedInHero = targetIdx === activeSlide
 
                 return (
-                  <figure
-                    key={photo.id}
-                    className={`group overflow-hidden rounded-xl border motion-safe:transition-colors motion-safe:duration-200 ${surfaceCard} ${
-                      isSelectedInHero
-                        ? isDark
-                          ? 'border-emerald-500/40'
-                          : 'border-emerald-600/40'
-                        : isDark
-                          ? 'hover:border-zinc-700'
-                          : 'hover:border-zinc-300'
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => openSlideAt(targetIdx)}
-                      className="block w-full overflow-hidden text-left"
+                  <Reveal key={photo.id} delayMs={idx * 70} disabled={prefersReducedMotion}>
+                    <figure
+                      className={`group overflow-hidden rounded-xl border motion-safe:transition-colors motion-safe:duration-200 ${surfaceCard} ${
+                        isSelectedInHero
+                          ? isDark
+                            ? 'border-emerald-500/40'
+                            : 'border-emerald-600/40'
+                          : isDark
+                            ? 'hover:border-zinc-700'
+                            : 'hover:border-zinc-300'
+                      }`}
                     >
-                      {!brokenSlides[photo.id] ? (
-                        <img
-                          src={photoSrc}
-                          alt={photo.alt}
-                          loading="lazy"
-                          onError={() =>
-                            setBrokenSlides((prev) => ({ ...prev, [photo.id]: true }))
-                          }
-                          className="aspect-video w-full object-cover motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out group-hover:scale-[1.03]"
-                        />
-                      ) : (
-                        <div
-                          className={`flex aspect-video w-full items-center justify-center text-xs ${mutedText} ${
-                            isDark ? 'bg-zinc-950' : 'bg-zinc-100'
-                          }`}
-                        >
-                          {photo.src}
-                        </div>
-                      )}
-                    </button>
-                    <figcaption className={`px-3 py-2 text-xs ${mutedText}`}>
-                      {resolveLocalized(photo.caption, lang)}
-                    </figcaption>
-                  </figure>
+                      <button
+                        type="button"
+                        onClick={() => openSlideAt(targetIdx)}
+                        className="block w-full overflow-hidden text-left"
+                      >
+                        {!brokenSlides[photo.id] ? (
+                          <img
+                            src={photoSrc}
+                            alt={photo.alt}
+                            loading="lazy"
+                            onError={() =>
+                              setBrokenSlides((prev) => ({ ...prev, [photo.id]: true }))
+                            }
+                            className="aspect-video w-full object-cover motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out group-hover:scale-[1.03]"
+                          />
+                        ) : (
+                          <div
+                            className={`flex aspect-video w-full items-center justify-center text-xs ${mutedText} ${
+                              isDark ? 'bg-zinc-950' : 'bg-zinc-100'
+                            }`}
+                          >
+                            {photo.src}
+                          </div>
+                        )}
+                      </button>
+                      <figcaption className={`px-3 py-2 text-xs ${mutedText}`}>
+                        {resolveLocalized(photo.caption, lang)}
+                      </figcaption>
+                    </figure>
+                  </Reveal>
                 )
               })}
             </div>
@@ -784,65 +911,67 @@ export function App() {
           id="gear"
           className={`scroll-mt-24 space-y-5 border-t pt-12 ${sectionDivider}`}
         >
-          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-            <div>
-              <div className="flex items-baseline gap-2.5">
-                <span className="font-mono text-xs text-amber-500/80">01</span>
-                <h2 className={`text-2xl font-semibold tracking-tight ${headingText}`}>
-                  {copy.gearTitle}
-                </h2>
-                <span className="font-mono text-xs text-zinc-500">
-                  {filteredGear.length}
-                </span>
+          <Reveal disabled={prefersReducedMotion}>
+            <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+              <div>
+                <div className="flex items-baseline gap-2.5">
+                  <span className="font-mono text-xs text-amber-500/80">01</span>
+                  <h2 className={`text-2xl font-semibold tracking-tight ${headingText}`}>
+                    {copy.gearTitle}
+                  </h2>
+                  <span className="font-mono text-xs text-zinc-500">
+                    {filteredGear.length}
+                  </span>
+                </div>
+                <p className={`text-sm ${mutedText}`}>{copy.gearSubtitle}</p>
               </div>
-              <p className={`text-sm ${mutedText}`}>{copy.gearSubtitle}</p>
-            </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              {(['pc', 'peripherals'] as const).map((filter) => {
-                const label = filter === 'pc' ? copy.filterPc : copy.filterPeripherals
-                const active = gearFilter === filter
-                return (
-                  <button
-                    key={filter}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setGearFilter(filter)}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-medium motion-safe:transition-all motion-safe:duration-200 active:scale-[0.97] ${
-                      active ? primaryBtn : `border ${subtleBtn}`
-                    }`}
-                  >
-                    {label}
-                  </button>
-                )
-              })}
+              <div className="flex flex-wrap items-center gap-2">
+                {(['pc', 'peripherals'] as const).map((filter) => {
+                  const label = filter === 'pc' ? copy.filterPc : copy.filterPeripherals
+                  const active = gearFilter === filter
+                  return (
+                    <button
+                      key={filter}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setGearFilter(filter)}
+                      className={`rounded-lg px-3 py-1.5 text-xs font-medium motion-safe:transition-all motion-safe:duration-200 active:scale-[0.97] ${
+                        active ? primaryBtn : `border ${subtleBtn}`
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  )
+                })}
 
-              <button
-                type="button"
-                onClick={handleCopyAll}
-                className={`inline-flex min-w-[116px] items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium motion-safe:transition-all motion-safe:duration-200 active:scale-[0.97] ${subtleBtn}`}
-              >
-                {allFeedback ? (
-                  allFeedback.ok ? (
-                    <>
-                      <Check className="h-3.5 w-3.5 text-emerald-500" />
-                      {copy.copied}
-                    </>
+                <button
+                  type="button"
+                  onClick={handleCopyAll}
+                  className={`inline-flex min-w-[116px] items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium motion-safe:transition-all motion-safe:duration-200 active:scale-[0.97] ${subtleBtn}`}
+                >
+                  {allFeedback ? (
+                    allFeedback.ok ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-emerald-500" />
+                        {copy.copied}
+                      </>
+                    ) : (
+                      <>
+                        <X className="h-3.5 w-3.5 text-rose-500" />
+                        {copy.copyFailed}
+                      </>
+                    )
                   ) : (
                     <>
-                      <X className="h-3.5 w-3.5 text-rose-500" />
-                      {copy.copyFailed}
+                      <Copy className="h-3.5 w-3.5" />
+                      {copy.copyAll}
                     </>
-                  )
-                ) : (
-                  <>
-                    <Copy className="h-3.5 w-3.5" />
-                    {copy.copyAll}
-                  </>
-                )}
-              </button>
+                  )}
+                </button>
+              </div>
             </div>
-          </div>
+          </Reveal>
 
           <div className="grid gap-3 sm:grid-cols-2">
             {filteredGear.map((item) => {
@@ -974,48 +1103,51 @@ export function App() {
             id="clips"
             className={`scroll-mt-24 space-y-4 border-t pt-12 ${sectionDivider}`}
           >
-            <div>
-              <h2 className={`text-2xl font-semibold tracking-tight ${headingText}`}>
-                {copy.clipsTitle}
-              </h2>
-              <p className={`text-sm ${mutedText}`}>{copy.clipsSubtitle}</p>
-            </div>
+            <Reveal disabled={prefersReducedMotion}>
+              <div>
+                <h2 className={`text-2xl font-semibold tracking-tight ${headingText}`}>
+                  {copy.clipsTitle}
+                </h2>
+                <p className={`text-sm ${mutedText}`}>{copy.clipsSubtitle}</p>
+              </div>
+            </Reveal>
 
             <div className="grid gap-4 sm:grid-cols-3">
-              {TIKTOK_CLIPS.map((clip) => (
-                <a
-                  key={clip.id}
-                  href={clip.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className={`group flex flex-col justify-between rounded-xl border p-4 motion-safe:transition-colors motion-safe:duration-200 ${surfaceCard} ${
-                    isDark ? 'hover:border-zinc-700' : 'hover:border-zinc-300'
-                  }`}
-                >
-                  <div className="space-y-2">
-                    <div className={`flex items-center justify-between text-xs ${mutedText}`}>
-                      <span
-                        className={`rounded px-2 py-0.5 ${
-                          isDark ? 'bg-zinc-800 text-zinc-200' : 'bg-zinc-100 text-zinc-800'
+              {TIKTOK_CLIPS.map((clip, idx) => (
+                <Reveal key={clip.id} delayMs={idx * 70} disabled={prefersReducedMotion}>
+                  <a
+                    href={clip.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={`group flex h-full flex-col justify-between rounded-xl border p-4 motion-safe:transition-colors motion-safe:duration-200 ${surfaceCard} ${
+                      isDark ? 'hover:border-zinc-700' : 'hover:border-zinc-300'
+                    }`}
+                  >
+                    <div className="space-y-2">
+                      <div className={`flex items-center justify-between text-xs ${mutedText}`}>
+                        <span
+                          className={`rounded px-2 py-0.5 ${
+                            isDark ? 'bg-zinc-800 text-zinc-200' : 'bg-zinc-100 text-zinc-800'
+                          }`}
+                        >
+                          {clip.tag}
+                        </span>
+                        <span className="font-mono">{clip.duration}</span>
+                      </div>
+                      <h3
+                        className={`font-medium motion-safe:transition-colors ${headingText} ${
+                          isDark ? 'group-hover:text-emerald-300' : 'group-hover:text-emerald-700'
                         }`}
                       >
-                        {clip.tag}
-                      </span>
-                      <span className="font-mono">{clip.duration}</span>
+                        {clip.title}
+                      </h3>
                     </div>
-                    <h3
-                      className={`font-medium motion-safe:transition-colors ${headingText} ${
-                        isDark ? 'group-hover:text-emerald-300' : 'group-hover:text-emerald-700'
-                      }`}
-                    >
-                      {clip.title}
-                    </h3>
-                  </div>
-                  <div className={`mt-4 inline-flex items-center gap-1 text-xs ${mutedText}`}>
-                    {SITE_CONFIG.tiktok.handle}
-                    <ExternalLink className="h-3 w-3" />
-                  </div>
-                </a>
+                    <div className={`mt-4 inline-flex items-center gap-1 text-xs ${mutedText}`}>
+                      {SITE_CONFIG.tiktok.handle}
+                      <ExternalLink className="h-3 w-3" />
+                    </div>
+                  </a>
+                </Reveal>
               ))}
             </div>
           </section>
@@ -1026,31 +1158,34 @@ export function App() {
           id="kit"
           className={`scroll-mt-24 space-y-4 border-t pt-12 ${sectionDivider}`}
         >
-          <div>
-            <div className="flex items-baseline gap-2.5">
-              <span className="font-mono text-xs text-amber-500/80">02</span>
-              <h2 className={`text-2xl font-semibold tracking-tight ${headingText}`}>
-                {copy.kitTitle}
-              </h2>
+          <Reveal disabled={prefersReducedMotion}>
+            <div>
+              <div className="flex items-baseline gap-2.5">
+                <span className="font-mono text-xs text-amber-500/80">02</span>
+                <h2 className={`text-2xl font-semibold tracking-tight ${headingText}`}>
+                  {copy.kitTitle}
+                </h2>
+              </div>
+              <p className={`text-sm ${mutedText}`}>{copy.kitSubtitle}</p>
             </div>
-            <p className={`text-sm ${mutedText}`}>{copy.kitSubtitle}</p>
-          </div>
+          </Reveal>
 
           <div className="grid gap-3 sm:grid-cols-3">
-            {MEDIA_KIT_FORMATS.map((fmt) => (
-              <div
-                key={fmt.id}
-                className={`rounded-xl border p-4 motion-safe:transition-colors motion-safe:duration-200 ${surfaceCard} ${
-                  isDark ? 'hover:border-zinc-700' : 'hover:border-zinc-300'
-                }`}
-              >
-                <h3 className={`font-medium ${headingText}`}>
-                  {resolveLocalized(fmt.label, lang)}
-                </h3>
-                <p className={`mt-1 text-xs ${mutedText}`}>
-                  {resolveLocalized(fmt.detail, lang)}
-                </p>
-              </div>
+            {MEDIA_KIT_FORMATS.map((fmt, idx) => (
+              <Reveal key={fmt.id} delayMs={idx * 70} disabled={prefersReducedMotion}>
+                <div
+                  className={`h-full rounded-xl border p-4 motion-safe:transition-colors motion-safe:duration-200 ${surfaceCard} ${
+                    isDark ? 'hover:border-zinc-700' : 'hover:border-zinc-300'
+                  }`}
+                >
+                  <h3 className={`font-medium ${headingText}`}>
+                    {resolveLocalized(fmt.label, lang)}
+                  </h3>
+                  <p className={`mt-1 text-xs ${mutedText}`}>
+                    {resolveLocalized(fmt.detail, lang)}
+                  </p>
+                </div>
+              </Reveal>
             ))}
           </div>
         </section>
@@ -1060,94 +1195,124 @@ export function App() {
           id="contact"
           className={`scroll-mt-24 space-y-4 border-t pt-12 ${sectionDivider}`}
         >
-          <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
-            <div>
-              <div className="flex items-baseline gap-2.5">
-                <span className="font-mono text-xs text-amber-500/80">03</span>
-                <h2 className={`text-2xl font-semibold tracking-tight ${headingText}`}>
-                  {copy.contactTitle}
-                </h2>
+          <Reveal disabled={prefersReducedMotion}>
+            <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
+              <div>
+                <div className="flex items-baseline gap-2.5">
+                  <span className="font-mono text-xs text-amber-500/80">03</span>
+                  <h2 className={`text-2xl font-semibold tracking-tight ${headingText}`}>
+                    {copy.contactTitle}
+                  </h2>
+                </div>
+                <p className={`text-sm ${mutedText}`}>{copy.contactSubtitle}</p>
               </div>
-              <p className={`text-sm ${mutedText}`}>{copy.contactSubtitle}</p>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <a
+                  href={`mailto:${SITE_CONFIG.contactEmail}`}
+                  className={`inline-flex items-center gap-1.5 text-sm hover:underline ${
+                    isDark ? 'text-emerald-300' : 'text-emerald-700'
+                  }`}
+                >
+                  <Mail className="h-4 w-4" />
+                  {SITE_CONFIG.contactEmail}
+                </a>
+
+                <button
+                  type="button"
+                  onClick={handleCopyEmail}
+                  className={`inline-flex min-w-[104px] items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium motion-safe:transition-colors ${subtleBtn}`}
+                >
+                  {emailCopyStatus === 'ok' ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-emerald-500" />
+                      {copy.emailCopied}
+                    </>
+                  ) : emailCopyStatus === 'error' ? (
+                    <>
+                      <X className="h-3.5 w-3.5 text-rose-500" />
+                      {copy.emailCopyFailed}
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" />
+                      {copy.copyEmail}
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
-            <a
-              href={`mailto:${SITE_CONFIG.contactEmail}`}
-              className={`inline-flex items-center gap-1.5 text-sm hover:underline ${
-                isDark ? 'text-emerald-300' : 'text-emerald-700'
-              }`}
+          </Reveal>
+
+          <Reveal delayMs={90} disabled={prefersReducedMotion}>
+            <form
+              onSubmit={handleSubmit}
+              className={`space-y-3 rounded-xl border p-5 ${surfaceCard}`}
             >
-              <Mail className="h-4 w-4" />
-              {SITE_CONFIG.contactEmail}
-            </a>
-          </div>
-
-          <form
-            onSubmit={handleSubmit}
-            className={`space-y-3 rounded-xl border p-5 ${surfaceCard}`}
-          >
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className={`space-y-1 text-xs ${mutedText}`}>
-                <span>{copy.labelName}</span>
-                <input
-                  type="text"
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className={`w-full rounded-lg border px-3 py-2 text-sm outline-none motion-safe:transition-colors ${inputCls}`}
-                />
-              </label>
-              <label className={`space-y-1 text-xs ${mutedText}`}>
-                <span>{copy.labelEmail}</span>
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className={`w-full rounded-lg border px-3 py-2 text-sm outline-none motion-safe:transition-colors ${inputCls}`}
-                />
-              </label>
-            </div>
-
-            <label className={`block space-y-1 text-xs ${mutedText}`}>
-              <span>{copy.labelBrief}</span>
-              <textarea
-                rows={4}
-                required
-                value={brief}
-                onChange={(e) => setBrief(e.target.value)}
-                className={`w-full rounded-lg border px-3 py-2 text-sm outline-none motion-safe:transition-colors ${inputCls}`}
-              />
-            </label>
-
-            <div className="flex items-center justify-between gap-3 pt-1">
-              <div className="text-xs">
-                {status === 'sent' && (
-                  <span className={isDark ? 'text-emerald-400' : 'text-emerald-700'}>
-                    {copy.sent}
-                  </span>
-                )}
-                {status === 'error' && (
-                  <span className={isDark ? 'text-rose-400' : 'text-rose-700'}>
-                    {copy.error}
-                  </span>
-                )}
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className={`space-y-1 text-xs ${mutedText}`}>
+                  <span>{copy.labelName}</span>
+                  <input
+                    type="text"
+                    required
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    className={`w-full rounded-lg border px-3 py-2 text-sm outline-none motion-safe:transition-colors ${inputCls}`}
+                  />
+                </label>
+                <label className={`space-y-1 text-xs ${mutedText}`}>
+                  <span>{copy.labelEmail}</span>
+                  <input
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className={`w-full rounded-lg border px-3 py-2 text-sm outline-none motion-safe:transition-colors ${inputCls}`}
+                  />
+                </label>
               </div>
-              <button
-                type="submit"
-                disabled={status === 'sending'}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-medium motion-safe:transition-all motion-safe:duration-200 active:scale-[0.98] disabled:opacity-60 ${primaryBtn}`}
-              >
-                <Send className="h-3.5 w-3.5" />
-                {status === 'sending' ? copy.sending : copy.submit}
-              </button>
-            </div>
-          </form>
+
+              <label className={`block space-y-1 text-xs ${mutedText}`}>
+                <span>{copy.labelBrief}</span>
+                <textarea
+                  rows={4}
+                  required
+                  value={brief}
+                  onChange={(e) => setBrief(e.target.value)}
+                  className={`w-full rounded-lg border px-3 py-2 text-sm outline-none motion-safe:transition-colors ${inputCls}`}
+                />
+              </label>
+
+              <div className="flex items-center justify-between gap-3 pt-1">
+                <div className="text-xs">
+                  {status === 'sent' && (
+                    <span className={isDark ? 'text-emerald-400' : 'text-emerald-700'}>
+                      {copy.sent}
+                    </span>
+                  )}
+                  {status === 'error' && (
+                    <span className={isDark ? 'text-rose-400' : 'text-rose-700'}>
+                      {copy.error}
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="submit"
+                  disabled={status === 'sending'}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-medium motion-safe:transition-all motion-safe:duration-200 active:scale-[0.98] disabled:opacity-60 ${primaryBtn}`}
+                >
+                  <Send className="h-3.5 w-3.5" />
+                  {status === 'sending' ? copy.sending : copy.submit}
+                </button>
+              </div>
+            </form>
+          </Reveal>
         </section>
       </main>
 
       {/* Footer */}
       <footer
-        className={`border-t ${
+        className={`relative z-10 border-t ${
           isDark ? 'border-zinc-900 text-zinc-500' : 'border-zinc-200 text-zinc-500'
         }`}
       >
