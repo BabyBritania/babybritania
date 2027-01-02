@@ -48,13 +48,6 @@ interface LightboxState {
   index?: number
 }
 
-interface CopyFeedback {
-  scope: 'all' | 'item'
-  itemId?: string
-  ok: boolean
-}
-
-const HERO_SLIDE_INTERVAL_MS = 10_000
 const SIGNATURE_GEAR_IDS = new Set(['case', 'gpu', 'keyboard', 'monitor'])
 
 function resolveLocalized(
@@ -172,8 +165,8 @@ function GearPreview({
       aria-hidden="true"
       className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border font-mono text-[10px] uppercase tracking-wider ${
         theme === 'dark'
-          ? 'border-zinc-800/80 bg-zinc-950/70 text-zinc-500'
-          : 'border-zinc-200 bg-zinc-100 text-zinc-500'
+          ? 'border-zinc-800/80 bg-zinc-950/70 text-zinc-400'
+          : 'border-zinc-200 bg-zinc-100 text-zinc-600'
       }`}
     >
       {item.slot.slice(0, 3)}
@@ -201,13 +194,11 @@ export function App() {
   })
 
   const [gearFilter, setGearFilter] = useState<'pc' | 'peripherals'>('pc')
-  const [copyFeedback, setCopyFeedback] = useState<CopyFeedback | null>(null)
+  const [copyAllStatus, setCopyAllStatus] = useState<'idle' | 'ok' | 'error'>('idle')
   const [emailCopyStatus, setEmailCopyStatus] = useState<'idle' | 'ok' | 'error'>('idle')
   const [lightbox, setLightbox] = useState<LightboxState | null>(null)
   const [brokenGearImages, setBrokenGearImages] = useState<Record<string, boolean>>({})
   const [brokenSlides, setBrokenSlides] = useState<Record<string, boolean>>({})
-  const [activeSlide, setActiveSlide] = useState(0)
-  const [isHeroHovered, setIsHeroHovered] = useState(false)
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false)
   const [scrollProgress, setScrollProgress] = useState(0)
   const [activeSection, setActiveSection] = useState<SectionId>('setup')
@@ -223,7 +214,7 @@ export function App() {
 
   const isDark = theme === 'dark'
 
-  const heroSlides = useMemo<SlideItem[]>(() => {
+  const allPhotos = useMemo<SlideItem[]>(() => {
     const items: SlideItem[] = []
     if (SITE_CONFIG.heroImage.src) {
       items.push({
@@ -264,8 +255,7 @@ export function App() {
             copyAll: 'Copier la liste',
             copied: 'Copié',
             copyFailed: 'Copie impossible',
-            copySpec: 'Copier',
-            openLink: 'Lien',
+            openProduct: 'Voir le produit',
             signatureBadge: 'Pièce clé',
             clipsTitle: 'Clips TikTok',
             clipsSubtitle: 'Derniers formats courts publiés.',
@@ -306,8 +296,7 @@ export function App() {
             copyAll: 'Copy list',
             copied: 'Copied',
             copyFailed: 'Copy failed',
-            copySpec: 'Copy',
-            openLink: 'Link',
+            openProduct: 'View product',
             signatureBadge: 'Core pick',
             clipsTitle: 'TikTok clips',
             clipsSubtitle: 'Recent vertical edits.',
@@ -355,17 +344,6 @@ export function App() {
     mq.addEventListener('change', sync)
     return () => mq.removeEventListener('change', sync)
   }, [])
-
-  useEffect(() => {
-    if (heroSlides.length <= 1) return
-    if (isHeroHovered || lightbox || prefersReducedMotion) return
-
-    const timer = window.setInterval(() => {
-      setActiveSlide((prev) => (prev + 1) % heroSlides.length)
-    }, HERO_SLIDE_INTERVAL_MS)
-
-    return () => window.clearInterval(timer)
-  }, [heroSlides.length, isHeroHovered, lightbox, prefersReducedMotion])
 
   useEffect(() => {
     const root = document.documentElement
@@ -457,35 +435,25 @@ export function App() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setLightbox(null)
       if (e.key === 'ArrowRight' && typeof lightbox.index === 'number') {
-        openSlideAt((lightbox.index + 1) % heroSlides.length)
+        openPhotoAt((lightbox.index + 1) % allPhotos.length)
       }
       if (e.key === 'ArrowLeft' && typeof lightbox.index === 'number') {
-        openSlideAt((lightbox.index - 1 + heroSlides.length) % heroSlides.length)
+        openPhotoAt((lightbox.index - 1 + allPhotos.length) % allPhotos.length)
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [lightbox, lang, heroSlides])
+  }, [lightbox, lang, allPhotos])
 
-  function openSlideAt(index: number) {
-    const slide = heroSlides[index]
-    if (!slide) return
-    setActiveSlide(index)
+  function openPhotoAt(index: number) {
+    const photo = allPhotos[index]
+    if (!photo) return
     setLightbox({
-      src: assetUrl(slide.src),
-      alt: slide.alt,
-      caption: resolveLocalized(slide.caption, lang),
+      src: assetUrl(photo.src),
+      alt: photo.alt,
+      caption: resolveLocalized(photo.caption, lang),
       index,
     })
-  }
-
-  function scheduleCopyReset() {
-    if (copyTimerRef.current !== null) {
-      window.clearTimeout(copyTimerRef.current)
-    }
-    copyTimerRef.current = window.setTimeout(() => {
-      setCopyFeedback(null)
-    }, 1800)
   }
 
   async function writeClipboard(text: string): Promise<boolean> {
@@ -496,13 +464,6 @@ export function App() {
     } catch {
       return false
     }
-  }
-
-  async function handleCopyItem(item: GearItem) {
-    const text = item.specCopy || `${item.slot}: ${item.name}`
-    const ok = await writeClipboard(text)
-    setCopyFeedback({ scope: 'item', itemId: item.id, ok })
-    scheduleCopyReset()
   }
 
   async function handleCopyAll() {
@@ -517,8 +478,13 @@ export function App() {
     const lines = filteredGear.map((item) => `• ${item.slot}: ${item.name}`)
     const payload = `${SITE_CONFIG.tiktok.handle} — ${sectionLabel}\n${lines.join('\n')}`
     const ok = await writeClipboard(payload)
-    setCopyFeedback({ scope: 'all', ok })
-    scheduleCopyReset()
+    setCopyAllStatus(ok ? 'ok' : 'error')
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current)
+    }
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopyAllStatus('idle')
+    }, 1800)
   }
 
   async function handleCopyEmail() {
@@ -552,28 +518,25 @@ export function App() {
     }
   }
 
-  const currentSlide = heroSlides[activeSlide] ?? heroSlides[0]
-
   const surfaceCard = isDark
     ? 'border-zinc-800/80 bg-zinc-900/60 backdrop-blur-xs'
     : 'border-zinc-200 bg-white/85 shadow-xs backdrop-blur-xs'
-  const mutedText = isDark ? 'text-zinc-400' : 'text-zinc-600'
+  const mutedText = isDark ? 'text-zinc-300' : 'text-zinc-600'
+  const subtleMetaText = isDark ? 'text-zinc-400' : 'text-zinc-600'
   const headingText = isDark ? 'text-white' : 'text-zinc-950'
   const sectionDivider = isDark ? 'border-zinc-900' : 'border-zinc-200/80'
   const subtleBtn = isDark
     ? 'border-zinc-800 bg-zinc-900/70 text-zinc-200 hover:border-zinc-700'
     : 'border-zinc-300 bg-white text-zinc-800 hover:border-zinc-400'
   const primaryBtn = isDark
-    ? 'bg-white text-zinc-950 hover:bg-zinc-200'
-    : 'bg-zinc-950 text-white hover:bg-zinc-800'
+    ? 'bg-emerald-500 text-zinc-950 hover:bg-emerald-400'
+    : 'bg-emerald-600 text-white hover:bg-emerald-700'
   const miniBtn = isDark
-    ? 'border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-zinc-700 hover:text-white'
-    : 'border-zinc-200 bg-zinc-50 text-zinc-700 hover:border-zinc-300 hover:text-zinc-950'
+    ? 'border-zinc-800 bg-zinc-950 text-zinc-200 hover:border-emerald-500/40 hover:text-emerald-300'
+    : 'border-zinc-200 bg-zinc-50 text-zinc-700 hover:border-emerald-600/40 hover:text-emerald-700'
   const inputCls = isDark
-    ? 'border-zinc-800 bg-zinc-950 text-white focus:border-zinc-600'
-    : 'border-zinc-300 bg-zinc-50 text-zinc-950 focus:border-zinc-500'
-
-  const allFeedback = copyFeedback?.scope === 'all' ? copyFeedback : null
+    ? 'border-zinc-800 bg-zinc-950 text-white focus:border-emerald-500/60'
+    : 'border-zinc-300 bg-zinc-50 text-zinc-950 focus:border-emerald-600/60'
 
   const navItems: { id: SectionId; label: string }[] = [
     { id: 'setup', label: copy.navSetup },
@@ -582,6 +545,14 @@ export function App() {
     { id: 'kit', label: copy.navKit },
     { id: 'contact', label: copy.navContact },
   ]
+
+  const mobileNavItems: { id: SectionId; label: string }[] = [
+    { id: 'setup', label: copy.navSetup },
+    { id: 'gear', label: copy.navGear },
+    { id: 'contact', label: copy.navContact },
+  ]
+
+  const heroPhoto = allPhotos[0]
 
   return (
     <div
@@ -647,7 +618,7 @@ export function App() {
             <span>{SITE_CONFIG.handle}</span>
           </a>
 
-          <nav className={`hidden items-center gap-6 text-sm md:flex ${mutedText}`}>
+          <nav className={`hidden items-center gap-6 text-sm md:flex ${subtleMetaText}`}>
             {navItems.map((nav) => {
               const isActive = activeSection === nav.id
               return (
@@ -701,6 +672,34 @@ export function App() {
           </div>
         </div>
 
+        {/* Mobile shortcuts */}
+        <nav
+          aria-label="Quick navigation"
+          className={`flex items-center justify-center gap-6 border-t px-4 py-2 text-xs md:hidden ${
+            isDark ? 'border-zinc-900/90' : 'border-zinc-200/80'
+          }`}
+        >
+          {mobileNavItems.map((nav) => {
+            const isActive = activeSection === nav.id
+            return (
+              <a
+                key={nav.id}
+                href={`#${nav.id}`}
+                aria-current={isActive ? 'true' : undefined}
+                className={`font-medium motion-safe:transition-colors ${
+                  isActive
+                    ? isDark
+                      ? 'text-emerald-400'
+                      : 'text-emerald-700'
+                    : subtleMetaText
+                }`}
+              >
+                {nav.label}
+              </a>
+            )
+          })}
+        </nav>
+
         {/* Scroll progress bar */}
         <div
           aria-hidden="true"
@@ -715,13 +714,13 @@ export function App() {
 
       <main id="top" className="relative z-10 mx-auto max-w-5xl space-y-20 px-4 py-12">
         {/* Hero & Setup */}
-        <section id="setup" className="scroll-mt-24 space-y-6">
-          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <section id="setup" className="scroll-mt-28 space-y-6">
+          <div className="space-y-4">
             <div className="space-y-2">
               <div
                 className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs ${
                   isDark
-                    ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-300'
+                    ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300'
                     : 'border-emerald-600/20 bg-emerald-50 text-emerald-700'
                 }`}
               >
@@ -735,16 +734,16 @@ export function App() {
                 {resolveLocalized(SITE_CONFIG.tagline, lang)}
               </p>
               {setupNote && (
-                <p className="font-mono text-[11px] text-zinc-500">
+                <p className={`font-mono text-[11px] ${subtleMetaText}`}>
                   {setupNote}
                 </p>
               )}
             </div>
 
-            <div className="flex items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2.5">
               <a
                 href="#gear"
-                className={`rounded-lg px-4 py-2 text-sm font-medium motion-safe:transition-all motion-safe:duration-200 active:scale-[0.98] ${primaryBtn}`}
+                className={`rounded-lg px-4 py-2 text-sm font-semibold motion-safe:transition-all motion-safe:duration-200 active:scale-[0.98] ${primaryBtn}`}
               >
                 {copy.heroCtaPrimary}
               </a>
@@ -760,119 +759,61 @@ export function App() {
             </div>
           </div>
 
-          {heroSlides.length > 0 && (
-            <figure
-              onMouseEnter={() => setIsHeroHovered(true)}
-              onMouseLeave={() => setIsHeroHovered(false)}
-              className={`group overflow-hidden rounded-2xl border ${surfaceCard}`}
-            >
+          {heroPhoto && (
+            <figure className={`group overflow-hidden rounded-2xl border ${surfaceCard}`}>
               <button
                 type="button"
-                onClick={() => openSlideAt(activeSlide)}
+                onClick={() => openPhotoAt(0)}
                 className="relative block aspect-video w-full overflow-hidden text-left"
               >
-                {heroSlides.map((slide, idx) => {
-                  const slideSrc = assetUrl(slide.src)
-                  const isActive = idx === activeSlide
-                  const isBroken = Boolean(brokenSlides[slide.id])
-
-                  return (
-                    <div
-                      key={slide.id}
-                      aria-hidden={!isActive}
-                      className={`absolute inset-0 motion-safe:transition-opacity motion-safe:duration-1000 motion-safe:ease-in-out ${
-                        isActive ? 'z-10 opacity-100' : 'z-0 opacity-0'
-                      }`}
-                    >
-                      {!isBroken && slideSrc ? (
-                        <img
-                          src={slideSrc}
-                          alt={slide.alt}
-                          loading={idx === 0 ? 'eager' : 'lazy'}
-                          onError={() =>
-                            setBrokenSlides((prev) => ({ ...prev, [slide.id]: true }))
-                          }
-                          className={`h-full w-full object-cover motion-safe:transition-transform motion-safe:duration-[2000ms] motion-safe:ease-out ${
-                            isActive ? 'scale-[1.01]' : 'scale-100'
-                          }`}
-                        />
-                      ) : (
-                        <div
-                          className={`flex h-full w-full items-center justify-center text-xs ${mutedText} ${
-                            isDark ? 'bg-zinc-950' : 'bg-zinc-100'
-                          }`}
-                        >
-                          {slide.src}
-                        </div>
-                      )}
-                    </div>
-                  )
-                })}
+                {!brokenSlides[heroPhoto.id] ? (
+                  <img
+                    src={assetUrl(heroPhoto.src)}
+                    alt={heroPhoto.alt}
+                    loading="eager"
+                    onError={() =>
+                      setBrokenSlides((prev) => ({ ...prev, [heroPhoto.id]: true }))
+                    }
+                    className="h-full w-full object-cover motion-safe:transition-transform motion-safe:duration-500 motion-safe:ease-out group-hover:scale-[1.02]"
+                  />
+                ) : (
+                  <div
+                    className={`flex h-full w-full items-center justify-center text-xs ${subtleMetaText} ${
+                      isDark ? 'bg-zinc-950' : 'bg-zinc-100'
+                    }`}
+                  >
+                    {heroPhoto.src}
+                  </div>
+                )}
               </button>
-
               <figcaption
-                className={`flex items-center justify-between gap-3 border-t px-4 py-2.5 text-xs ${mutedText} ${
+                className={`border-t px-4 py-2.5 text-xs ${subtleMetaText} ${
                   isDark ? 'border-zinc-800/70' : 'border-zinc-200'
                 }`}
               >
-                <span className="truncate">
-                  {resolveLocalized(currentSlide?.caption, lang)}
-                </span>
-
-                {heroSlides.length > 1 && (
-                  <div className="flex shrink-0 items-center gap-1.5" role="tablist" aria-label="Setup slides">
-                    {heroSlides.map((slide, idx) => {
-                      const active = idx === activeSlide
-                      return (
-                        <button
-                          key={slide.id}
-                          type="button"
-                          role="tab"
-                          aria-selected={active}
-                          aria-label={`Slide ${idx + 1}`}
-                          onClick={() => setActiveSlide(idx)}
-                          className={`h-1.5 rounded-full motion-safe:transition-all motion-safe:duration-300 ${
-                            active
-                              ? 'w-5 bg-emerald-500'
-                              : isDark
-                                ? 'w-1.5 bg-zinc-700 hover:bg-zinc-500'
-                                : 'w-1.5 bg-zinc-300 hover:bg-zinc-500'
-                          }`}
-                        />
-                      )
-                    })}
-                  </div>
-                )}
+                {resolveLocalized(heroPhoto.caption, lang)}
               </figcaption>
             </figure>
           )}
 
           {/* Gallery */}
           <div className="space-y-3">
-            <h2 className={`text-sm font-medium ${mutedText}`}>{copy.galleryTitle}</h2>
+            <h2 className={`text-sm font-medium ${subtleMetaText}`}>{copy.galleryTitle}</h2>
             <div className="grid gap-4 sm:grid-cols-3">
               {GALLERY_PHOTOS.map((photo, idx) => {
                 const photoSrc = assetUrl(photo.src)
-                const slideIdx = heroSlides.findIndex((s) => s.id === photo.id)
-                const targetIdx = slideIdx >= 0 ? slideIdx : idx
-                const isSelectedInHero = targetIdx === activeSlide
+                const targetIdx = SITE_CONFIG.heroImage.src ? idx + 1 : idx
 
                 return (
                   <Reveal key={photo.id} delayMs={idx * 70} disabled={prefersReducedMotion}>
                     <figure
                       className={`group overflow-hidden rounded-xl border motion-safe:transition-colors motion-safe:duration-200 ${surfaceCard} ${
-                        isSelectedInHero
-                          ? isDark
-                            ? 'border-emerald-500/40'
-                            : 'border-emerald-600/40'
-                          : isDark
-                            ? 'hover:border-zinc-700'
-                            : 'hover:border-zinc-300'
+                        isDark ? 'hover:border-zinc-700' : 'hover:border-zinc-300'
                       }`}
                     >
                       <button
                         type="button"
-                        onClick={() => openSlideAt(targetIdx)}
+                        onClick={() => openPhotoAt(targetIdx)}
                         className="block w-full overflow-hidden text-left"
                       >
                         {!brokenSlides[photo.id] ? (
@@ -887,7 +828,7 @@ export function App() {
                           />
                         ) : (
                           <div
-                            className={`flex aspect-video w-full items-center justify-center text-xs ${mutedText} ${
+                            className={`flex aspect-video w-full items-center justify-center text-xs ${subtleMetaText} ${
                               isDark ? 'bg-zinc-950' : 'bg-zinc-100'
                             }`}
                           >
@@ -895,7 +836,7 @@ export function App() {
                           </div>
                         )}
                       </button>
-                      <figcaption className={`px-3 py-2 text-xs ${mutedText}`}>
+                      <figcaption className={`px-3 py-2 text-xs ${subtleMetaText}`}>
                         {resolveLocalized(photo.caption, lang)}
                       </figcaption>
                     </figure>
@@ -909,17 +850,17 @@ export function App() {
         {/* Gear */}
         <section
           id="gear"
-          className={`scroll-mt-24 space-y-5 border-t pt-12 ${sectionDivider}`}
+          className={`scroll-mt-28 space-y-5 border-t pt-12 ${sectionDivider}`}
         >
           <Reveal disabled={prefersReducedMotion}>
             <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
               <div>
                 <div className="flex items-baseline gap-2.5">
-                  <span className="font-mono text-xs text-amber-500/80">01</span>
+                  <span className="font-mono text-xs text-amber-500">01</span>
                   <h2 className={`text-2xl font-semibold tracking-tight ${headingText}`}>
                     {copy.gearTitle}
                   </h2>
-                  <span className="font-mono text-xs text-zinc-500">
+                  <span className={`font-mono text-xs ${subtleMetaText}`}>
                     {filteredGear.length}
                   </span>
                 </div>
@@ -936,7 +877,7 @@ export function App() {
                       type="button"
                       aria-pressed={active}
                       onClick={() => setGearFilter(filter)}
-                      className={`rounded-lg px-3 py-1.5 text-xs font-medium motion-safe:transition-all motion-safe:duration-200 active:scale-[0.97] ${
+                      className={`rounded-lg px-3 py-1.5 text-xs font-semibold motion-safe:transition-all motion-safe:duration-200 active:scale-[0.97] ${
                         active ? primaryBtn : `border ${subtleBtn}`
                       }`}
                     >
@@ -950,18 +891,16 @@ export function App() {
                   onClick={handleCopyAll}
                   className={`inline-flex min-w-[116px] items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium motion-safe:transition-all motion-safe:duration-200 active:scale-[0.97] ${subtleBtn}`}
                 >
-                  {allFeedback ? (
-                    allFeedback.ok ? (
-                      <>
-                        <Check className="h-3.5 w-3.5 text-emerald-500" />
-                        {copy.copied}
-                      </>
-                    ) : (
-                      <>
-                        <X className="h-3.5 w-3.5 text-rose-500" />
-                        {copy.copyFailed}
-                      </>
-                    )
+                  {copyAllStatus === 'ok' ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-emerald-500" />
+                      {copy.copied}
+                    </>
+                  ) : copyAllStatus === 'error' ? (
+                    <>
+                      <X className="h-3.5 w-3.5 text-rose-500" />
+                      {copy.copyFailed}
+                    </>
                   ) : (
                     <>
                       <Copy className="h-3.5 w-3.5" />
@@ -976,10 +915,6 @@ export function App() {
           <div className="grid gap-3 sm:grid-cols-2">
             {filteredGear.map((item) => {
               const isSignature = SIGNATURE_GEAR_IDS.has(item.id)
-              const itemFeedback =
-                copyFeedback?.scope === 'item' && copyFeedback.itemId === item.id
-                  ? copyFeedback
-                  : null
               return (
                 <div
                   key={item.id}
@@ -1005,7 +940,7 @@ export function App() {
 
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-500">
+                        <span className={`font-mono text-[11px] uppercase tracking-wider ${subtleMetaText}`}>
                           {item.slot}
                         </span>
                         {isSignature && (
@@ -1034,7 +969,7 @@ export function App() {
                           <span
                             className={`rounded-full border px-2 py-0.5 text-[10px] ${
                               isDark
-                                ? 'border-zinc-700 bg-zinc-800 text-zinc-300'
+                                ? 'border-zinc-700 bg-zinc-800 text-zinc-200'
                                 : 'border-zinc-200 bg-zinc-100 text-zinc-700'
                             }`}
                           >
@@ -1044,7 +979,7 @@ export function App() {
                       </div>
                       <h3 className={`mt-0.5 font-medium ${headingText}`}>{item.name}</h3>
                       {item.note && (
-                        <p className={`mt-1 text-xs ${mutedText}`}>
+                        <p className={`mt-1 text-xs ${subtleMetaText}`}>
                           {resolveLocalized(item.note, lang)}
                         </p>
                       )}
@@ -1052,42 +987,17 @@ export function App() {
                   </div>
 
                   <div
-                    className={`flex items-center justify-end gap-2 border-t pt-2.5 ${
+                    className={`flex items-center justify-end border-t pt-2.5 ${
                       isDark ? 'border-zinc-800/60' : 'border-zinc-200/80'
                     }`}
                   >
-                    <button
-                      type="button"
-                      onClick={() => handleCopyItem(item)}
-                      className={`inline-flex min-w-[74px] items-center justify-center gap-1 rounded-md border px-2.5 py-1 text-xs motion-safe:transition-colors ${miniBtn}`}
-                    >
-                      {itemFeedback ? (
-                        itemFeedback.ok ? (
-                          <>
-                            <Check className="h-3 w-3 text-emerald-500" />
-                            {copy.copied}
-                          </>
-                        ) : (
-                          <>
-                            <X className="h-3 w-3 text-rose-500" />
-                            {copy.copyFailed}
-                          </>
-                        )
-                      ) : (
-                        <>
-                          <Copy className="h-3 w-3" />
-                          {copy.copySpec}
-                        </>
-                      )}
-                    </button>
-
                     <a
                       href={item.url}
                       target="_blank"
                       rel="noreferrer"
-                      className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs motion-safe:transition-colors ${miniBtn}`}
+                      className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium motion-safe:transition-colors ${miniBtn}`}
                     >
-                      {copy.openLink}
+                      {copy.openProduct}
                       <ExternalLink className="h-3 w-3" />
                     </a>
                   </div>
@@ -1101,7 +1011,7 @@ export function App() {
         {SITE_CONFIG.showClips && (
           <section
             id="clips"
-            className={`scroll-mt-24 space-y-4 border-t pt-12 ${sectionDivider}`}
+            className={`scroll-mt-28 space-y-4 border-t pt-12 ${sectionDivider}`}
           >
             <Reveal disabled={prefersReducedMotion}>
               <div>
@@ -1124,7 +1034,7 @@ export function App() {
                     }`}
                   >
                     <div className="space-y-2">
-                      <div className={`flex items-center justify-between text-xs ${mutedText}`}>
+                      <div className={`flex items-center justify-between text-xs ${subtleMetaText}`}>
                         <span
                           className={`rounded px-2 py-0.5 ${
                             isDark ? 'bg-zinc-800 text-zinc-200' : 'bg-zinc-100 text-zinc-800'
@@ -1142,7 +1052,7 @@ export function App() {
                         {clip.title}
                       </h3>
                     </div>
-                    <div className={`mt-4 inline-flex items-center gap-1 text-xs ${mutedText}`}>
+                    <div className={`mt-4 inline-flex items-center gap-1 text-xs ${subtleMetaText}`}>
                       {SITE_CONFIG.tiktok.handle}
                       <ExternalLink className="h-3 w-3" />
                     </div>
@@ -1156,12 +1066,12 @@ export function App() {
         {/* Media Kit */}
         <section
           id="kit"
-          className={`scroll-mt-24 space-y-4 border-t pt-12 ${sectionDivider}`}
+          className={`scroll-mt-28 space-y-4 border-t pt-12 ${sectionDivider}`}
         >
           <Reveal disabled={prefersReducedMotion}>
             <div>
               <div className="flex items-baseline gap-2.5">
-                <span className="font-mono text-xs text-amber-500/80">02</span>
+                <span className="font-mono text-xs text-amber-500">02</span>
                 <h2 className={`text-2xl font-semibold tracking-tight ${headingText}`}>
                   {copy.kitTitle}
                 </h2>
@@ -1181,7 +1091,7 @@ export function App() {
                   <h3 className={`font-medium ${headingText}`}>
                     {resolveLocalized(fmt.label, lang)}
                   </h3>
-                  <p className={`mt-1 text-xs ${mutedText}`}>
+                  <p className={`mt-1 text-xs ${subtleMetaText}`}>
                     {resolveLocalized(fmt.detail, lang)}
                   </p>
                 </div>
@@ -1193,13 +1103,13 @@ export function App() {
         {/* Contact */}
         <section
           id="contact"
-          className={`scroll-mt-24 space-y-4 border-t pt-12 ${sectionDivider}`}
+          className={`scroll-mt-28 space-y-4 border-t pt-12 ${sectionDivider}`}
         >
           <Reveal disabled={prefersReducedMotion}>
             <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
               <div>
                 <div className="flex items-baseline gap-2.5">
-                  <span className="font-mono text-xs text-amber-500/80">03</span>
+                  <span className="font-mono text-xs text-amber-500">03</span>
                   <h2 className={`text-2xl font-semibold tracking-tight ${headingText}`}>
                     {copy.contactTitle}
                   </h2>
@@ -1250,7 +1160,7 @@ export function App() {
               className={`space-y-3 rounded-xl border p-5 ${surfaceCard}`}
             >
               <div className="grid gap-3 sm:grid-cols-2">
-                <label className={`space-y-1 text-xs ${mutedText}`}>
+                <label className={`space-y-1 text-xs ${subtleMetaText}`}>
                   <span>{copy.labelName}</span>
                   <input
                     type="text"
@@ -1260,7 +1170,7 @@ export function App() {
                     className={`w-full rounded-lg border px-3 py-2 text-sm outline-none motion-safe:transition-colors ${inputCls}`}
                   />
                 </label>
-                <label className={`space-y-1 text-xs ${mutedText}`}>
+                <label className={`space-y-1 text-xs ${subtleMetaText}`}>
                   <span>{copy.labelEmail}</span>
                   <input
                     type="email"
@@ -1272,7 +1182,7 @@ export function App() {
                 </label>
               </div>
 
-              <label className={`block space-y-1 text-xs ${mutedText}`}>
+              <label className={`block space-y-1 text-xs ${subtleMetaText}`}>
                 <span>{copy.labelBrief}</span>
                 <textarea
                   rows={4}
@@ -1299,7 +1209,7 @@ export function App() {
                 <button
                   type="submit"
                   disabled={status === 'sending'}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-medium motion-safe:transition-all motion-safe:duration-200 active:scale-[0.98] disabled:opacity-60 ${primaryBtn}`}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-semibold motion-safe:transition-all motion-safe:duration-200 active:scale-[0.98] disabled:opacity-60 ${primaryBtn}`}
                 >
                   <Send className="h-3.5 w-3.5" />
                   {status === 'sending' ? copy.sending : copy.submit}
@@ -1313,7 +1223,7 @@ export function App() {
       {/* Footer */}
       <footer
         className={`relative z-10 border-t ${
-          isDark ? 'border-zinc-900 text-zinc-500' : 'border-zinc-200 text-zinc-500'
+          isDark ? 'border-zinc-900 text-zinc-400' : 'border-zinc-200 text-zinc-600'
         }`}
       >
         <div className="mx-auto flex max-w-5xl flex-col justify-between gap-2 px-4 py-6 text-xs sm:flex-row sm:items-center">
@@ -1323,13 +1233,13 @@ export function App() {
               href={SITE_CONFIG.tiktok.url}
               target="_blank"
               rel="noreferrer"
-              className={`motion-safe:transition-colors ${isDark ? 'hover:text-zinc-300' : 'hover:text-zinc-800'}`}
+              className={`motion-safe:transition-colors ${isDark ? 'hover:text-zinc-200' : 'hover:text-zinc-900'}`}
             >
               {SITE_CONFIG.tiktok.handle}
             </a>
             <a
               href="#top"
-              className={`motion-safe:transition-colors ${isDark ? 'hover:text-zinc-300' : 'hover:text-zinc-800'}`}
+              className={`motion-safe:transition-colors ${isDark ? 'hover:text-zinc-200' : 'hover:text-zinc-900'}`}
             >
               {copy.backToTop}
             </a>
@@ -1358,12 +1268,12 @@ export function App() {
               <X className="h-4 w-4" />
             </button>
 
-            {typeof lightbox.index === 'number' && heroSlides.length > 1 && (
+            {typeof lightbox.index === 'number' && allPhotos.length > 1 && (
               <>
                 <button
                   type="button"
                   onClick={() =>
-                    openSlideAt((lightbox.index! - 1 + heroSlides.length) % heroSlides.length)
+                    openPhotoAt((lightbox.index! - 1 + allPhotos.length) % allPhotos.length)
                   }
                   aria-label="Previous image"
                   className="absolute left-3 top-1/2 z-10 -translate-y-1/2 rounded-lg bg-zinc-900/90 p-2 text-zinc-200 motion-safe:transition-colors hover:bg-zinc-800"
@@ -1372,7 +1282,7 @@ export function App() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => openSlideAt((lightbox.index! + 1) % heroSlides.length)}
+                  onClick={() => openPhotoAt((lightbox.index! + 1) % allPhotos.length)}
                   aria-label="Next image"
                   className="absolute right-3 top-1/2 z-10 -translate-y-1/2 rounded-lg bg-zinc-900/90 p-2 text-zinc-200 motion-safe:transition-colors hover:bg-zinc-800"
                 >
